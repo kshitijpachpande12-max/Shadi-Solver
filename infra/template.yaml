@@ -1,0 +1,113 @@
+﻿AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Shaadi Seating Solver - API + Lambda + DynamoDB (ap-south-1)
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 512
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref SeatingTable
+        LOG_LEVEL: INFO
+
+Resources:
+  SeatingApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - content-type
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - OPTIONS
+
+  SeatingFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src.handler.handler
+      Description: Seating solver API handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SeatingTable
+      Events:
+        GetEvent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeatingApi
+            Path: /events/{eventId}
+            Method: GET
+        CreateEvent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeatingApi
+            Path: /events
+            Method: POST
+        PutTables:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeatingApi
+            Path: /events/{eventId}/tables
+            Method: PUT
+        PutGuests:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeatingApi
+            Path: /events/{eventId}/guests
+            Method: PUT
+        AddGuest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeatingApi
+            Path: /events/{eventId}/guests
+            Method: POST
+        Solve:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeatingApi
+            Path: /events/{eventId}/solve
+            Method: POST
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeatingApi
+            Path: /health
+            Method: GET
+
+  SeatingTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+      SSESpecification:
+        SSEEnabled: true
+
+Outputs:
+  ApiBaseUrl:
+    Description: HTTP API base URL
+    Value: !Sub "https://${SeatingApi}.execute-api.${AWS::Region}.amazonaws.com"
+  SeatingTableName:
+    Description: DynamoDB table name
+    Value: !Ref SeatingTable
+  FunctionName:
+    Description: Lambda function name
+    Value: !Ref SeatingFunction
