@@ -1,0 +1,9 @@
+node_modules/
+.agents/
+frontend/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.aws-sam/
+.DS_Store
