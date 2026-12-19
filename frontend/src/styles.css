@@ -98,6 +98,7 @@ button { cursor: pointer; }
   padding-right: 16px;
   overflow-y: auto;
   max-height: calc(100vh - 124px);
+  overscroll-behavior: contain;
 }
 .sheet-handle { display: none; }
 .field, label { color: var(--muted); }

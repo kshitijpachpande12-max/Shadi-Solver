@@ -513,7 +513,7 @@ export default function App() {
           </button>
           <div id="guest-sheet" className="sheet-body">
             <label className="field" htmlFor="guest-search">Find a guest</label>
-            <input id="guest-search" type="search" name="guest-search" placeholder="Name or family" autoComplete="off" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input id="guest-search" type="search" name="guest-search" placeholder="Name or family…" autoComplete="off" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)} />
             <p className="muted rail-note">Select a family to open its table. Names appear in the table panel.</p>
             <div className="guest-groups">
               {groupCards.length === 0 && <p className="empty">{state.guests.length ? 'No families match that search.' : 'No guests yet.'}</p>}
