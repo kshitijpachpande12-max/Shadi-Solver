@@ -480,6 +480,7 @@ export default function App() {
 
   return (
     <main className="app">
+      <a className="skip-link" href="#main-content">Skip to floor plan</a>
       <header className="topbar">
         <h1>Shaadi Seating Solver</h1>
         <div className="actions">
@@ -541,7 +542,7 @@ export default function App() {
           </div>
         </aside>
 
-        <section className="floor-area" aria-labelledby="floor-title">
+        <section className="floor-area" aria-labelledby="floor-title" id="main-content" tabIndex={-1}>
           <div className="floor-heading"><h2 id="floor-title">Venue floor</h2></div>
           <div className="status-bar" role="status" aria-label="Seating status">
             <span>seated <strong>{seatedCount}</strong></span>

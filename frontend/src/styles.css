@@ -27,6 +27,16 @@ h1, h2, h3 {
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  padding: 8px 16px;
+  background: var(--ground);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+}
+.skip-link:focus { left: 8px; z-index: 30; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
