@@ -2,6 +2,11 @@
 Transform: AWS::Serverless-2016-10-31
 Description: Shaadi Seating Solver - API + Lambda + DynamoDB (ap-south-1)
 
+Parameters:
+  DynamoDBEndpoint:
+    Type: String
+    Default: ""
+
 Globals:
   Function:
     Runtime: python3.12
@@ -12,6 +17,7 @@ Globals:
     Environment:
       Variables:
         TABLE_NAME: !Ref SeatingTable
+        DYNAMODB_ENDPOINT: !Ref DynamoDBEndpoint
         LOG_LEVEL: INFO
 
 Resources:

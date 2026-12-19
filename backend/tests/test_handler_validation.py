@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from src.handler import handler
 
 
@@ -46,3 +47,34 @@ def test_validation_guests_row_errors():
     assert any(e["row"] == 1 and e["field"] == "keep_apart_with" for e in errors)
     # row 2 unknown keep_apart ref
     assert any(e["row"] == 2 and e["field"] == "keep_apart_with" for e in errors)
+
+
+def test_local_dynamodb_endpoint_is_used(monkeypatch):
+    import src.handler as handler_module
+
+    calls = {}
+
+    class FakeTable:
+        pass
+
+    def fake_resource(service, **options):
+        calls["service"] = service
+        calls["options"] = options
+        return SimpleNamespace(Table=lambda name: FakeTable())
+
+    monkeypatch.setattr(handler_module, "boto3", SimpleNamespace(resource=fake_resource))
+    monkeypatch.setattr(handler_module, "_table", None)
+    monkeypatch.setattr(handler_module, "_dynamodb", None)
+    monkeypatch.setenv("TABLE_NAME", "LocalSeating")
+    monkeypatch.setenv("DYNAMODB_ENDPOINT", "http://dynamodb-local:8000")
+
+    table = handler_module._get_table()
+
+    assert isinstance(table, FakeTable)
+    assert calls["service"] == "dynamodb"
+    assert calls["options"] == {
+        "endpoint_url": "http://dynamodb-local:8000",
+        "region_name": "ap-south-1",
+        "aws_access_key_id": "local",
+        "aws_secret_access_key": "local",
+    }

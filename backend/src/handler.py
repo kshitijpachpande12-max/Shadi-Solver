@@ -30,7 +30,16 @@ _table = None
 def _get_table():
     global _dynamodb, _table
     if _table is None:
-        _dynamodb = boto3.resource("dynamodb")
+        endpoint = os.environ.get("DYNAMODB_ENDPOINT")
+        options = {}
+        if endpoint:
+            options.update({
+                "endpoint_url": endpoint,
+                "region_name": "ap-south-1",
+                "aws_access_key_id": "local",
+                "aws_secret_access_key": "local",
+            })
+        _dynamodb = boto3.resource("dynamodb", **options)
         _table = _dynamodb.Table(TABLE_NAME)
     return _table
 
@@ -316,6 +325,7 @@ def _plan_public(plan_item: Optional[dict]) -> Optional[dict]:
         "message": plan_item.get("message", ""),
         "blocking_rule": plan_item.get("blocking_rule"),
         "updated_at": plan_item.get("updated_at"),
+        "solve_time_ms": plan_item.get("solve_time_ms"),
     }
 
 
@@ -334,7 +344,7 @@ def handle_create_event(event):
         return _response(400, {"ok": False, "error": "Event name must be 1-120 characters."})
     event_id = _new_event_id()
     _put_event_meta(event_id, name.strip())
-    _log("INFO", "event_created", event_id=event_id)
+    _log("INFO", "event_created")
     return _response(201, {"ok": True, "event_id": event_id, "name": name.strip()})
 
 
@@ -369,7 +379,7 @@ def handle_put_tables(event_id: str, event):
     if errors:
         return _response(400, {"ok": False, "error": "Some table rows need fixing.", "errors": errors})
     _put_tables(event_id, cleaned)
-    _log("INFO", "tables_updated", event_id=event_id, table_count=len(cleaned))
+    _log("INFO", "tables_updated", table_count=len(cleaned))
     return _response(200, {"ok": True, "tables": cleaned, "count": len(cleaned)})
 
 
@@ -384,7 +394,7 @@ def handle_put_guests(event_id: str, event):
         # No guest names in errors
         return _response(400, {"ok": False, "error": "Some guest rows need fixing.", "errors": errors})
     _put_guests(event_id, cleaned)
-    _log("INFO", "guests_updated", event_id=event_id, guest_count=len(cleaned))
+    _log("INFO", "guests_updated", guest_count=len(cleaned))
     return _response(200, {"ok": True, "guests": cleaned, "count": len(cleaned)})
 
 
@@ -416,7 +426,7 @@ def handle_add_guest(event_id: str, event):
     if full_errors:
         return _response(400, {"ok": False, "error": "Guest could not be added because it conflicts with existing data.", "errors": full_errors})
     _put_guests(event_id, merged)
-    _log("INFO", "guest_added", event_id=event_id, guest_count=len(merged), added=len(cleaned_new))
+    _log("INFO", "guest_added", guest_count=len(merged), added=len(cleaned_new))
     return _response(200, {"ok": True, "guests": merged, "count": len(merged), "added": len(cleaned_new)})
 
 
@@ -467,6 +477,9 @@ def handle_solve(event_id: str, event):
     seed = payload.get("seed", 42)
     if not isinstance(seed, int) or seed < 0 or seed > 2_000_000_000:
         return _response(400, {"ok": False, "error": "seed must be an integer between 0 and 2000000000."})
+    compare_from_scratch = payload.get("compare_from_scratch", False)
+    if not isinstance(compare_from_scratch, bool):
+        return _response(400, {"ok": False, "error": "compare_from_scratch must be true or false."})
 
     tables = _get_tables(event_id)
     guests = _get_guests(event_id)
@@ -480,7 +493,9 @@ def handle_solve(event_id: str, event):
 
     g_models, t_models = _to_solver_models(guests, tables)
     config = SolverConfig()  # single config source
+    solve_started = time.perf_counter()
     result = solve_seating(g_models, t_models, config=config, previous_assignment=prev_assignment, seed=seed)
+    solve_time_ms = round((time.perf_counter() - solve_started) * 1000, 3)
 
     plan = {
         "ok": result.ok,
@@ -507,13 +522,32 @@ def handle_solve(event_id: str, event):
         "summary": _summarize_plan(result, guests, tables),
         "seed": seed,
         "iterations_run": result.iterations_run,
+        "solve_time_ms": solve_time_ms,
     }
     # Store plan (including assignment/moves) so the event owner can view it; no names logged.
     _put_plan(event_id, plan)
-    _log("INFO", "solve_completed", event_id=event_id, ok=result.ok, guest_count=len(guests), table_count=len(tables), move_count=len(result.moves), blocking_rule=result.blocking_rule)
+    _log("INFO", "solve_completed", ok=result.ok, guest_count=len(guests), table_count=len(tables), move_count=len(result.moves), blocking_rule=result.blocking_rule)
 
     status = 200 if result.ok else 409
-    return _response(status, {"ok": result.ok, "plan": _plan_public({**plan, "updated_at": _now_iso()}), "violations": plan["violations"]})
+    response = {
+        "ok": result.ok,
+        "plan": _plan_public({**plan, "updated_at": _now_iso()}),
+        "violations": plan["violations"],
+    }
+    if compare_from_scratch and result.ok and prev_assignment:
+        scratch_started = time.perf_counter()
+        scratch = solve_seating(g_models, t_models, config=config, seed=seed)
+        scratch_time_ms = round((time.perf_counter() - scratch_started) * 1000, 3)
+        moved_from_scratch = sum(
+            1
+            for guest_id, old_table in prev_assignment.items()
+            if guest_id in scratch.assignment and scratch.assignment[guest_id] != old_table
+        )
+        response["comparison"] = {
+            "guests_moved_from_scratch": moved_from_scratch,
+            "scratch_solve_time_ms": scratch_time_ms,
+        }
+    return _response(status, response)
 
 
 # -------- router --------
