@@ -375,6 +375,12 @@ button { cursor: pointer; touch-action: manipulation; }
   font-weight: 600;
   color: var(--muted);
 }
+.solver-status {
+  flex: 1 1 100%;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 
 .hall-wrap {
   position: relative;

@@ -3,6 +3,7 @@ import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/
 import { loadState, saveState, resetState, sampleState, demoEventState } from './lib/demoStore.js';
 import { parseGuestCsv, parseTableCsv } from './lib/csv.js';
 import { solveLocal } from './lib/solveLocal.js';
+import { solveWithLocalLambda } from './lib/api.js';
 
 const FAMILY_COLORS = [
   '#2B5B6C', // peacock teal
@@ -37,6 +38,18 @@ function familyInitials(groupId) {
   const parts = s.replace(/[_-]+/g, ' ').split(/\s+/).filter(Boolean);
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
   return s.slice(0, 2).toUpperCase() || '?';
+}
+
+function formatSolveTime(milliseconds) {
+  return `${(milliseconds / 1000).toFixed(2)} s`;
+}
+
+function countMovedFromScratch(guests, previousAssignment, scratchAssignment) {
+  return guests.filter((guest) => (
+    previousAssignment[guest.guest_id]
+    && scratchAssignment[guest.guest_id]
+    && previousAssignment[guest.guest_id] !== scratchAssignment[guest.guest_id]
+  )).length;
 }
 
 function shortMoveLabel(m) {
@@ -537,6 +550,14 @@ export default function App() {
   const [lateSize, setLateSize] = useState(4);
   const [lateAccessible, setLateAccessible] = useState(false);
   const [scratchMoved, setScratchMoved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [solverStatus, setSolverStatus] = useState(() => {
+    const saved = loadState();
+    return saved.plan?.solver === 'lambda'
+      ? `Solved by Lambda (SAM local) · ${formatSolveTime(saved.plan.solve_time_ms || 0)}`
+      : saved.plan ? 'offline fallback · saved plan' : 'Not solved · offline fallback available';
+  });
+  const busyRef = useRef(false);
   const guestCounter = useRef(state.guests.length);
   const setupRef = useRef(null);
   const reduce = useReducedMotion();
@@ -625,6 +646,39 @@ export default function App() {
     return moves;
   }
 
+  async function solveState(nextState, compareFromScratch = false) {
+    try {
+      const response = await solveWithLocalLambda(nextState, compareFromScratch);
+      return {
+        state: {
+          ...nextState,
+          event: { ...nextState.event, api_event_id: response.eventId },
+        },
+        result: {
+          ...response.plan,
+          solver: 'lambda',
+          comparison: response.comparison,
+        },
+        source: 'lambda',
+      };
+    } catch (error) {
+      const started = performance.now();
+      const result = solveLocal(nextState, 42);
+      result.solve_time_ms = performance.now() - started;
+      result.solver = 'offline fallback';
+      const previous = nextState.plan?.ok ? nextState.plan.assignment : null;
+      if (compareFromScratch && result.ok && previous) {
+        const scratch = solveLocal({ ...nextState, plan: null }, 42);
+        if (scratch.ok) {
+          result.comparison = {
+            guests_moved_from_scratch: countMovedFromScratch(nextState.guests, previous, scratch.assignment),
+          };
+        }
+      }
+      return { state: nextState, result, source: 'offline', error };
+    }
+  }
+
   function openCsvUpload() {
     setSheetOpen(true);
     if (setupRef.current) {
@@ -642,6 +696,7 @@ export default function App() {
     setLastReseat(null);
     setViewMode('after');
     setSelectedTableId(null);
+    setSolverStatus('Not solved · offline fallback available');
     setNotice(`${parsed.rows.length} guests added. Seating plan cleared.`);
   }
 
@@ -654,6 +709,7 @@ export default function App() {
     setLastReseat(null);
     setViewMode('after');
     setSelectedTableId(null);
+    setSolverStatus('Not solved · offline fallback available');
     setNotice(`${parsed.rows.length} tables added. Seating plan cleared.`);
   }
 
@@ -664,18 +720,37 @@ export default function App() {
     const id = `t${Date.now()}`;
     setState((s) => ({ ...s, tables: [...s.tables, { table_id: id, name, capacity, is_accessible: form.accessible, is_warm: form.warm }], plan: null }));
     clearAnimation();
+    setSolverStatus('Not solved · offline fallback available');
     setNotice(`${name} added.`);
   }
 
-  function seatEveryone() {
+  async function seatEveryone() {
+    if (busyRef.current || !canSeat) return;
+    busyRef.current = true;
+    setBusy(true);
+    setNotice('Solving with Lambda (SAM local)…');
+    setSolverStatus('Solving with Lambda (SAM local)…');
     const previous = state.plan?.ok ? state.plan.assignment : null;
-    const result = solveLocal(state, 42);
-    setState((s) => ({ ...s, plan: result }));
-    showResult(result, previous, state.guests);
+    try {
+      const solved = await solveState(state);
+      setState({ ...solved.state, plan: solved.result });
+      showResult(solved.result, previous, state.guests);
+      if (solved.source === 'lambda') {
+        setSolverStatus(`Solved by Lambda (SAM local) · ${formatSolveTime(solved.result.solve_time_ms)}`);
+        setNotice(solved.result.message);
+      } else {
+        setSolverStatus(`offline fallback · ${formatSolveTime(solved.result.solve_time_ms)}`);
+        setNotice(`Local Lambda unavailable: ${solved.error.message} Showing an offline fallback result. ${solved.result.message}`);
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   }
 
-  function submitLateFamily(e) {
+  async function submitLateFamily(e) {
     e.preventDefault();
+    if (busyRef.current) return;
     if (!state.tables.length) {
       setNotice('Add tables before adding a late family.');
       setLateOpen(false);
@@ -699,33 +774,42 @@ export default function App() {
     }
     const next = { ...state, guests: [...state.guests, ...newGuests] };
     const previous = state.plan?.ok ? state.plan.assignment : null;
-    const result = solveLocal(next, 42);
-    let movedFromScratch = null;
-    if (result.ok && previous) {
-      const scratch = solveLocal({ ...next, plan: null }, 42);
-      if (scratch.ok) {
-        let count = 0;
-        for (let i = 0; i < state.guests.length; i += 1) {
-          const gid = state.guests[i].guest_id;
-          if (previous[gid] && scratch.assignment[gid] && previous[gid] !== scratch.assignment[gid]) {
-            count += 1;
-          }
-        }
-        movedFromScratch = count;
+    busyRef.current = true;
+    setBusy(true);
+    setNotice('Saving late family and solving with Lambda (SAM local)…');
+    setSolverStatus('Lambda re-seat in progress…');
+    try {
+      const solved = await solveState(next, true);
+      setState({ ...solved.state, plan: solved.result });
+      const movedFromScratch = solved.result.comparison?.guests_moved_from_scratch ?? null;
+      setScratchMoved(movedFromScratch);
+      const moves = showResult(solved.result, previous, next.guests);
+      setLateOpen(false);
+      if (solved.source === 'lambda') {
+        setSolverStatus(`Solved by Lambda (SAM local) · ${formatSolveTime(solved.result.solve_time_ms)}`);
+      } else {
+        setSolverStatus(`offline fallback · ${formatSolveTime(solved.result.solve_time_ms)}`);
       }
-    }
-    setState({ ...next, plan: result });
-    setScratchMoved(movedFromScratch);
-    const moves = showResult(result, previous, next.guests);
-    setLateOpen(false);
-    if (result.ok && previous) {
-      const vsText = movedFromScratch !== null ? ` (vs ${movedFromScratch} moved from scratch)` : '';
-      const accText = lateAccessible ? ', accessible' : '';
-      setNotice(moves.length === 0
-        ? `Late family (${size}${accText}) seated. No one else moved${vsText}.`
-        : `Late family (${size}${accText}) seated. ${moves.length} guest${moves.length === 1 ? '' : 's'} moved${vsText}.`);
-    } else if (result.ok) {
-      setNotice(`Late family (${size}) seated.`);
+      if (solved.result.ok && previous) {
+        const vsText = movedFromScratch !== null ? ` (vs ${movedFromScratch} moved from scratch)` : '';
+        const accText = lateAccessible ? ', accessible' : '';
+        setNotice(solved.source === 'offline'
+          ? `Local Lambda unavailable: ${solved.error.message} Showing an offline fallback result.`
+          : moves.length === 0
+            ? `Late family (${size}${accText}) seated. No one else moved${vsText}.`
+            : `Late family (${size}${accText}) seated. ${moves.length} guest${moves.length === 1 ? '' : 's'} moved${vsText}.`);
+      } else if (solved.result.ok) {
+        setNotice(solved.source === 'offline'
+          ? `Local Lambda unavailable: ${solved.error.message} Showing an offline fallback result.`
+          : `Late family (${size}) seated.`);
+      } else {
+        setNotice(solved.source === 'offline'
+          ? `Local Lambda unavailable: ${solved.error.message} Showing an offline fallback result. ${solved.result.message}`
+          : solved.result.message);
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   }
 
@@ -738,6 +822,7 @@ export default function App() {
     setScratchMoved(null);
     setViewMode('after');
     setSelectedTableId(null);
+    setSolverStatus('Not solved · offline fallback available');
     setNotice(`${next.guests.length} sample guests and ${next.tables.length} sample tables loaded.`);
   }
 
@@ -750,6 +835,7 @@ export default function App() {
     setScratchMoved(null);
     setViewMode('after');
     setSelectedTableId(null);
+    setSolverStatus('Not solved · offline fallback available');
     const totalSeats = next.tables.reduce((s, t) => s + t.capacity, 0);
     const pct = Math.round((next.guests.length / totalSeats) * 1000) / 10;
     setNotice(`Demo event loaded: ${next.guests.length} synthetic guests, ${next.tables.length} tables (${totalSeats} seats, ${pct}% full).`);
@@ -765,6 +851,7 @@ export default function App() {
     setViewMode('after');
     setSelectedTableId(null);
     setQuery('');
+    setSolverStatus('Not solved · offline fallback available');
     setNotice('Local data cleared.');
   }
 
@@ -785,18 +872,18 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-    <main className="app">
+    <main className="app" aria-busy={busy}>
       <a className="skip-link" href="#main-content">Skip to floor plan</a>
       <header className="topbar">
         <h1>Shaadi Seating Solver</h1>
         <div className="actions">
-          <button type="button" className="btn primary" onClick={seatEveryone} disabled={!canSeat}>
-            {state.plan?.ok ? 'Re-seat everyone' : 'Seat everyone'}
+          <button type="button" className="btn primary" onClick={seatEveryone} disabled={!canSeat || busy}>
+            {busy ? 'Solving…' : state.plan?.ok ? 'Re-seat everyone' : 'Seat everyone'}
           </button>
-          <button type="button" className="btn" onClick={() => setLateOpen((v) => !v)} aria-expanded={lateOpen} aria-controls="late-rsvp-panel">Late RSVP</button>
-          <button type="button" className="btn" onClick={loadDemoEvent}>Load demo event</button>
-          <button type="button" className="btn" onClick={loadSample}>Load sample</button>
-          <button type="button" className="btn tertiary" onClick={resetAll}>Clear all</button>
+          <button type="button" className="btn" onClick={() => setLateOpen((v) => !v)} aria-expanded={lateOpen} aria-controls="late-rsvp-panel" disabled={busy}>Late RSVP</button>
+          <button type="button" className="btn" onClick={loadDemoEvent} disabled={busy}>Load demo event</button>
+          <button type="button" className="btn" onClick={loadSample} disabled={busy}>Load sample</button>
+          <button type="button" className="btn tertiary" onClick={resetAll} disabled={busy}>Clear all</button>
         </div>
       </header>
 
@@ -809,8 +896,8 @@ export default function App() {
               <input type="checkbox" checked={lateAccessible} onChange={(e) => setLateAccessible(e.target.checked)} />
               Needs accessible seating
             </label>
-            <button type="submit" className="btn primary">Seat late family</button>
-            <button type="button" className="btn btn-ivory" onClick={() => setLateOpen(false)}>Cancel</button>
+            <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Solving…' : 'Seat late family'}</button>
+            <button type="button" className="btn btn-ivory" onClick={() => setLateOpen(false)} disabled={busy}>Cancel</button>
           </form>
         )}
 
@@ -820,7 +907,7 @@ export default function App() {
         )}
       </div>
 
-      <div className="workspace">
+      <div className="workspace" inert={busy}>
         <aside className={`rail${sheetOpen ? ' open' : ''}`} aria-label="Guest list and import">
           <button
             type="button"
@@ -908,6 +995,7 @@ export default function App() {
             <span className="metric"><strong className="metric-num">{seatedCount}</strong><span className="metric-label">seated</span></span>
             <span className="metric"><strong className={`metric-num${unmet ? ' broken' : ''}`}>{unmet}</strong><span className="metric-label">unmet wishes</span></span>
             <span className="metric"><strong className="metric-num">{movedCount}</strong><span className="metric-label">moved</span></span>
+            <span className="solver-status" aria-live="polite">{solverStatus}</span>
           </div>
           <div className={`hall-wrap${selected ? ' has-panel' : ''}`}>
             <Hall
