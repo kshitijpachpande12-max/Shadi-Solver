@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { loadState, saveState, resetState, sampleState } from './lib/demoStore.js';
 import { parseGuestCsv, parseTableCsv } from './lib/csv.js';
 import { solveLocal } from './lib/solveLocal.js';
@@ -17,6 +18,91 @@ Table 2,10,false,false
 Table 3,10,false,true
 Table 4,10,true,true`;
 
+const HALL_W = 900;
+const HALL_H = 560;
+
+function tableLayout(tables) {
+  const count = tables.length;
+  const cols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(count))));
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const cellW = Math.min(190, 820 / cols);
+  const cellH = Math.min(132, 320 / rows);
+  const radius = Math.max(16, Math.min(42, cellW * 0.24, cellH * 0.31));
+  const positions = new Map();
+  tables.forEach((t, i) => {
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const inRow = Math.min(cols, count - row * cols);
+    const rowStart = (HALL_W - (inRow - 1) * cellW) / 2;
+    positions.set(t.table_id, {
+      x: rowStart + col * cellW,
+      y: 168 + row * cellH,
+      r: radius,
+      row,
+      col,
+    });
+  });
+  return positions;
+}
+
+function seatPoint(pos, index, capacity) {
+  const total = Math.max(1, capacity);
+  const angle = -Math.PI / 2 + (index * 2 * Math.PI) / total;
+  const orbit = pos.r * 0.78;
+  return { x: pos.x + Math.cos(angle) * orbit, y: pos.y + Math.sin(angle) * orbit };
+}
+
+function buildSeats(tables, guests, assignment, positions) {
+  const byId = new Map(tables.map((t) => [t.table_id, t]));
+  const seats = new Map(tables.map((t) => [t.table_id, []]));
+  guests.forEach((g) => {
+    const tid = assignment?.[g.guest_id];
+    const table = byId.get(tid);
+    const pos = positions.get(tid);
+    if (!table || !pos) return;
+    const list = seats.get(tid);
+    const index = list.length;
+    const point = seatPoint(pos, index, table.capacity);
+    list.push({
+      guest: g,
+      index,
+      x: point.x,
+      y: point.y,
+      broken: Boolean(g.is_elder && !table.is_warm),
+    });
+  });
+  return seats;
+}
+
+function buildAnimation(type, moves, reduce, key) {
+  if (reduce || type === 'none') return { type: 'none', moves: [], key };
+  if (type === 'initial') return { type: 'initial', moves: [], key };
+  if (!moves.length) return { type: 'none', moves: [], key };
+  return { type: 'moves', moves, key };
+}
+
+function decorateMoves(moves, tables, guests, previousAssignment, nextAssignment, positions) {
+  const byName = new Map(tables.map((t) => [t.name, t]));
+  return (moves || []).map((m) => {
+    const fromTable = byName.get(m.from_table);
+    const toTable = byName.get(m.to_table);
+    const fromPos = fromTable && positions.get(fromTable.table_id);
+    const toPos = toTable && positions.get(toTable.table_id);
+    if (!fromTable || !toTable || !fromPos || !toPos) return null;
+    const oldOrder = guests.filter((g) => previousAssignment?.[g.guest_id] === fromTable.table_id);
+    const newOrder = guests.filter((g) => nextAssignment?.[g.guest_id] === toTable.table_id);
+    const fromIndex = Math.max(0, oldOrder.findIndex((g) => g.guest_id === m.guest_id));
+    const toIndex = Math.max(0, newOrder.findIndex((g) => g.guest_id === m.guest_id));
+    const from = seatPoint(fromPos, fromIndex, fromTable.capacity);
+    const to = seatPoint(toPos, toIndex, toTable.capacity);
+    const mid = {
+      x: (from.x + to.x) / 2 + (to.y - from.y) * 0.18,
+      y: (from.y + to.y) / 2 - (to.x - from.x) * 0.18,
+    };
+    return { ...m, from, to, mid, fromId: fromTable.table_id, toId: toTable.table_id };
+  }).filter(Boolean);
+}
+
 function FilePanel({ title, hint, value, onChange, onApply, errors, sample, sampleLabel }) {
   async function readFile(e) {
     const file = e.target.files?.[0];
@@ -25,8 +111,8 @@ function FilePanel({ title, hint, value, onChange, onApply, errors, sample, samp
     e.target.value = '';
   }
   return (
-    <section className="panel" aria-labelledby={`${title}-title`}>
-      <h2 id={`${title}-title`}>{title}</h2>
+    <details className="import-block">
+      <summary>{title}</summary>
       <p className="muted">{hint}</p>
       <label className="field" htmlFor={`${title}-file`}>CSV file</label>
       <input className="file-input" id={`${title}-file`} type="file" accept=".csv,text/csv" onChange={readFile} />
@@ -38,13 +124,13 @@ function FilePanel({ title, hint, value, onChange, onApply, errors, sample, samp
       </div>
       {errors.length > 0 && (
         <div className="error-box" role="alert">
-          <h3>Fix {errors.length} row {errors.length === 1 ? 'error' : 'errors'}</h3>
+          <p>Fix {errors.length} row {errors.length === 1 ? 'error' : 'errors'}</p>
           <ul>
             {errors.map((e, i) => <li key={i}>Row {e.row}: {e.message}</li>)}
           </ul>
         </div>
       )}
-    </section>
+    </details>
   );
 }
 
@@ -80,63 +166,137 @@ function MoveList({ moves }) {
   );
 }
 
-function TableCard({ table, seatedNames, unmetWishes, selected, onSelect }) {
-  const filled = Math.min(seatedNames.length, table.capacity);
+function Hall({ state, positions, seats, animation, movedIds, selectedTableId, onSelectTable, reduce }) {
+  const assignment = state.plan?.ok ? state.plan.assignment || {} : {};
+  const tableIndex = new Map(state.tables.map((t, i) => [t.table_id, i]));
+  const seatedAt = (tid) => Object.values(assignment).filter((id) => id === tid).length;
+
   return (
-    <button
-      type="button"
-      className={`table-card${selected ? ' selected' : ''}${table.is_accessible ? ' accessible' : ''}${table.is_warm ? ' warm' : ' draughty'}`}
-      onClick={onSelect}
-      aria-pressed={selected}
-      aria-label={`${table.name}, ${filled} of ${table.capacity} seats filled, ${table.is_warm ? 'warm' : 'draughty'}, ${table.is_accessible ? 'accessible' : 'not accessible'}`}
-    >
-      <span className="table-name">{table.name}</span>
-      <span className="seats">{filled} / {table.capacity} seats</span>
-      <span className="table-meta">
-        <span>{table.is_warm ? 'Warm' : 'Draughty'}</span>
-        {table.is_accessible && <span>Accessible</span>}
-      </span>
-      {unmetWishes > 0 && <span className="wish-count">{unmetWishes} unmet wish{unmetWishes === 1 ? '' : 'es'}</span>}
-    </button>
+    <div className="hall-scroll">
+      <svg className="hall-svg" viewBox={`0 0 ${HALL_W} ${HALL_H}`} role="img" aria-label="Venue floor plan">
+        <path className="stage-shape" d="M 270 76 Q 450 38 630 76 L 606 116 Q 450 86 294 116 Z" />
+        <text className="stage-label" x="450" y="84">Stage</text>
+        <line className="annotation-line" x1="96" y1="500" x2="228" y2="500" />
+        <text className="annotation" x="96" y="480">Entrance</text>
+        <path className="annotation-line" d="M 734 508 L 800 508 L 800 476" />
+        <text className="annotation" x="746" y="492">Draughty door</text>
+
+        {state.tables.map((t) => {
+          const pos = positions.get(t.table_id);
+          if (!pos) return null;
+          const seatR = Math.max(2.5, Math.min(5, pos.r * 0.1));
+          const list = seats.get(t.table_id) || [];
+          const selected = selectedTableId === t.table_id;
+          const unmet = list.filter((s) => s.broken).length;
+          const filled = seatedAt(t.table_id);
+          return (
+            <g
+              key={t.table_id}
+              className={`table-node${t.is_warm ? ' warm' : ' draughty'}${t.is_accessible ? ' accessible' : ''}${selected ? ' selected' : ''}`}
+              role="button"
+              tabIndex={0}
+              aria-label={`${t.name}, ${filled} of ${t.capacity} seats filled, ${t.is_warm ? 'warm' : 'draughty'}, ${t.is_accessible ? 'accessible' : 'not accessible'}${unmet ? `, ${unmet} unmet wish` : ''}`}
+              onClick={() => onSelectTable(t.table_id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectTable(t.table_id);
+                }
+              }}
+            >
+              {selected && <circle className="selection-ring" cx={pos.x} cy={pos.y} r={pos.r + 8} />}
+              <circle className="table-outline" cx={pos.x} cy={pos.y} r={pos.r} />
+              <text className="table-caption" x={pos.x} y={pos.y + 5}>{t.name}</text>
+              <text className="table-note" x={pos.x} y={pos.y + pos.r + 18}>
+                {t.is_warm ? 'warm' : 'draughty'}{t.is_accessible ? ', accessible' : ''}
+              </text>
+              {Array.from({ length: t.capacity }, (_, i) => {
+                const info = list.find((s) => s.index === i);
+                if (info && animation.type === 'moves' && movedIds.has(info.guest.guest_id)) return null;
+                const point = info ? { x: info.x, y: info.y } : seatPoint(pos, i, t.capacity);
+                const cls = info ? (info.broken ? 'seat-dot broken' : 'seat-dot filled') : 'seat-dot empty';
+                if (info && animation.type === 'initial' && !reduce) {
+                  const delay = Math.min((tableIndex.get(t.table_id) || 0) * 0.05, 0.9) + Math.min(i * 0.006, 0.2);
+                  return (
+                    <motion.circle
+                      key={`${animation.key}-${t.table_id}-${i}`}
+                      className={cls}
+                      cx={point.x}
+                      cy={point.y}
+                      initial={{ r: 0, opacity: 0 }}
+                      animate={{ r: seatR, opacity: 1 }}
+                      transition={{ duration: 0.2, delay, ease: 'easeOut' }}
+                    />
+                  );
+                }
+                return <circle key={`${animation.key}-${t.table_id}-${i}`} className={cls} cx={point.x} cy={point.y} r={seatR} />;
+              })}
+            </g>
+          );
+        })}
+
+        {animation.type === 'moves' && !reduce && animation.moves.map((m) => (
+          <g key={`move-${animation.key}-${m.guest_id}`} className="move-group" aria-hidden="true">
+            <motion.path
+              className="move-path"
+              d={`M ${m.from.x} ${m.from.y} Q ${m.mid.x} ${m.mid.y} ${m.to.x} ${m.to.y}`}
+              initial={{ pathLength: 0, opacity: 0 }}
+              animate={{ pathLength: 1, opacity: 1 }}
+              transition={{ duration: 0.5, ease: 'easeOut' }}
+            />
+            <motion.circle
+              className="seat-dot moving"
+              r={4.5}
+              initial={{ cx: m.from.x, cy: m.from.y, fill: '#0F5E7A' }}
+              animate={{
+                cx: [m.from.x, m.mid.x, m.to.x],
+                cy: [m.from.y, m.mid.y, m.to.y],
+                fill: ['#0F5E7A', '#0F5E7A', '#16261F'],
+              }}
+              transition={{ duration: 0.9, ease: 'easeInOut', times: [0, 0.5, 1] }}
+            />
+          </g>
+        ))}
+      </svg>
+    </div>
   );
 }
 
-function FloorMap({ state, selectedTableId, onSelectTable }) {
-  if (!state.tables.length) return <div className="empty-state"><h2>No tables yet</h2><p>Add tables or use the sample table list.</p></div>;
-  const assigned = state.plan?.ok ? state.plan.assignment || {} : {};
-  const guestsById = new Map(state.guests.map((g) => [g.guest_id, g]));
-  const selected = state.tables.find((t) => t.table_id === selectedTableId) || null;
-  const selectedGuests = selected ? state.guests.filter((g) => assigned[g.guest_id] === selected.table_id) : [];
-  const unmetFor = (table) => Object.entries(assigned).filter(([gid, tid]) => tid === table.table_id && guestsById.get(gid)?.is_elder && !table.is_warm).length;
-
+function TablePanel({ table, guests, moves, onClose, reduce }) {
+  const seated = guests.filter((g) => g.is_elder && !table.is_warm).length;
+  const here = moves.filter((m) => m.to_table === table.name);
   return (
-    <div className="floor-layout">
-      <div className="floor-map" aria-label="Floor map">
-        {state.tables.map((t) => <TableCard key={t.table_id} table={t} seatedNames={Object.entries(assigned).filter(([, tid]) => tid === t.table_id).map(([gid]) => guestsById.get(gid)?.name || gid)} unmetWishes={unmetFor(t)} selected={selectedTableId === t.table_id} onSelect={() => onSelectTable(t.table_id)} />)}
+    <motion.aside
+      className="table-panel"
+      aria-label={`${table.name} details`}
+      initial={{ x: '100%' }}
+      animate={{ x: 0 }}
+      exit={{ x: '100%' }}
+      transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
+    >
+      <div className="panel-head">
+        <h2>{table.name}</h2>
+        <button type="button" className="btn" onClick={onClose}>Close</button>
       </div>
-      <aside className="table-detail" aria-live="polite">
-        {!selected ? <p className="empty">Select a table to see its guests.</p> : (
-          <>
-            <h2>{selected.name}</h2>
-            <p className="muted">{selected.capacity} seats. {selected.is_warm ? 'Warm.' : 'Draughty.'} {selected.is_accessible ? 'Accessible.' : 'Not accessible.'}</p>
-            {selectedGuests.length === 0 ? <p className="empty">No one is seated here yet.</p> : (
-              <ul className="guest-list">
-                {selectedGuests.map((g) => (
-                  <li key={g.guest_id}>
-                    <span>{g.name}</span>
-                    <span className="tags">
-                      {g.is_elder && <span>Elder</span>}
-                      {g.needs_wheelchair && <span>Wheelchair</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {selectedGuests.some((g) => g.is_elder && !selected.is_warm) && <p className="warning">Unmet wish: an elder is seated at a draughty table.</p>}
-          </>
-        )}
-      </aside>
-    </div>
+      <p>{table.capacity} seats. {table.is_warm ? 'Warm.' : 'Draughty.'} {table.is_accessible ? 'Accessible.' : 'Not accessible.'}</p>
+      <h3>Seated</h3>
+      {guests.length === 0 ? <p className="empty">No one is seated here yet.</p> : (
+        <ul className="guest-list">
+          {guests.map((g) => (
+            <li key={g.guest_id}>
+              <span>{g.name}</span>
+              <span className="tags">
+                {g.is_elder && <span>Elder</span>}
+                {g.needs_wheelchair && <span>Wheelchair</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {seated > 0 && <p className="broken">{seated} unmet wish{seated === 1 ? '' : 'es'}: an elder is at a draughty table.</p>}
+      <h3>Moved here</h3>
+      {here.length === 0 ? <p className="empty">No one moved to this table.</p> : <MoveList moves={here} />}
+    </motion.aside>
   );
 }
 
@@ -147,18 +307,85 @@ export default function App() {
   const [guestErrors, setGuestErrors] = useState([]);
   const [tableErrors, setTableErrors] = useState([]);
   const [selectedTableId, setSelectedTableId] = useState(null);
-  const [solving, setSolving] = useState(false);
+  const [query, setQuery] = useState('');
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [animation, setAnimation] = useState({ type: 'none', moves: [], key: 0 });
+  const guestCounter = useRef(state.guests.length);
+  const reduce = useReducedMotion();
 
   useEffect(() => { saveState(state); }, [state]);
 
-  const seatedCount = state.plan?.ok ? Object.keys(state.plan.assignment || {}).length : 0;
+  const positions = useMemo(() => tableLayout(state.tables), [state.tables]);
+  const assignment = useMemo(() => (state.plan?.ok ? state.plan.assignment || {} : {}), [state.plan]);
+  const seats = useMemo(() => buildSeats(state.tables, state.guests, assignment, positions), [state.tables, state.guests, assignment, positions]);
+  const movedIds = useMemo(() => new Set(animation.type === 'moves' ? animation.moves.map((m) => m.guest_id) : []), [animation]);
+  const seatedCount = Object.keys(assignment).length;
+  const movedCount = state.plan?.moves?.length || 0;
+
+  const unmet = useMemo(() => {
+    if (!state.plan?.ok) return 0;
+    const byId = new Map(state.tables.map((t) => [t.table_id, t]));
+    return state.guests.filter((g) => g.is_elder && !byId.get(assignment[g.guest_id])?.is_warm).length;
+  }, [state.guests, state.tables, state.plan, assignment]);
+
+  const groupCards = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const tableById = new Map(state.tables.map((t) => [t.table_id, t]));
+    const map = new Map();
+    state.guests.forEach((g) => {
+      if (!map.has(g.group_id)) {
+        map.set(g.group_id, { groupId: g.group_id, count: 0, names: [], tableIds: new Set() });
+      }
+      const entry = map.get(g.group_id);
+      entry.count += 1;
+      entry.names.push(g.name.toLowerCase());
+      const tid = assignment[g.guest_id];
+      if (tid) entry.tableIds.add(tid);
+    });
+    const rows = [...map.values()].map((entry) => {
+      const tableIds = [...entry.tableIds];
+      const tableLabel = tableIds.length === 1 ? (tableById.get(tableIds[0])?.name || 'one table') : tableIds.length > 1 ? `${tableIds.length} tables` : 'not seated';
+      const label = /^\d+$/.test(String(entry.groupId).replace(/\D/g, '')) ? `Family ${String(entry.groupId).replace(/\D/g, '')}` : String(entry.groupId);
+      const matchedName = q ? state.guests.find((g) => g.group_id === entry.groupId && g.name.toLowerCase().includes(q))?.name : '';
+      const matches = !q || label.toLowerCase().includes(q) || entry.names.some((n) => n.includes(q));
+      return { ...entry, label, tableLabel, tableIds, matches, matchedName };
+    }).filter((row) => row.matches);
+    rows.sort((a, b) => a.label.localeCompare(b.label));
+    return rows;
+  }, [state.guests, state.tables, assignment, query]);
+
+  const selected = state.tables.find((t) => t.table_id === selectedTableId) || null;
+  const selectedGuests = selected ? (seats.get(selected.table_id) || []).map((s) => s.guest) : [];
+
+  useEffect(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return;
+    const matches = state.guests.filter((g) => g.name.toLowerCase().includes(q));
+    if (matches.length === 1) {
+      const tid = assignment[matches[0].guest_id];
+      if (tid) setSelectedTableId(tid);
+    }
+  }, [query, state.guests, assignment]);
+
+  function clearAnimation() {
+    setAnimation({ type: 'none', moves: [], key: Date.now() });
+  }
+
+  function showResult(result, previousAssignment, guestList = state.guests) {
+    const moves = previousAssignment ? decorateMoves(result.moves, state.tables, guestList, previousAssignment, result.assignment, positions) : [];
+    setAnimation(buildAnimation(previousAssignment ? 'moves' : 'initial', moves, reduce, Date.now()));
+    setNotice(result.message);
+    return moves;
+  }
 
   function applyGuests() {
     const parsed = parseGuestCsv(guestCsv, state.guests);
     setGuestErrors(parsed.errors);
     if (parsed.errors.length) return;
     setState((s) => ({ ...s, guests: parsed.rows.map(({ line, ...g }) => g), plan: null }));
+    clearAnimation();
+    setSelectedTableId(null);
     setNotice(`${parsed.rows.length} guests added. Seating plan cleared.`);
   }
 
@@ -167,6 +394,8 @@ export default function App() {
     setTableErrors(parsed.errors);
     if (parsed.errors.length) return;
     setState((s) => ({ ...s, tables: parsed.rows.map(({ line, ...t }) => t), plan: null }));
+    clearAnimation();
+    setSelectedTableId(null);
     setNotice(`${parsed.rows.length} tables added. Seating plan cleared.`);
   }
 
@@ -176,79 +405,179 @@ export default function App() {
     if (!name || !Number.isInteger(capacity) || capacity < 1 || capacity > 50) return;
     const id = `t${Date.now()}`;
     setState((s) => ({ ...s, tables: [...s.tables, { table_id: id, name, capacity, is_accessible: form.accessible, is_warm: form.warm }], plan: null }));
+    clearAnimation();
     setNotice(`${name} added.`);
   }
 
   function seatEveryone() {
-    setSolving(true);
-    setNotice('');
-    setTimeout(() => {
-      const result = solveLocal(state, 42);
-      setState((s) => ({ ...s, plan: result }));
-      setSolving(false);
-      setNotice(result.message);
-    }, 400);
+    const previous = state.plan?.ok ? state.plan.assignment : null;
+    const result = solveLocal(state, 42);
+    setState((s) => ({ ...s, plan: result }));
+    showResult(result, previous, state.guests);
+  }
+
+  function addLateRsvp() {
+    if (!state.tables.length) {
+      setNotice('Add tables before adding a late guest.');
+      return;
+    }
+    guestCounter.current += 1;
+    const guest = {
+      guest_id: `late_${Date.now()}`,
+      name: `Late guest ${guestCounter.current}`,
+      group_id: `late${guestCounter.current}`,
+      is_elder: false,
+      needs_wheelchair: false,
+      keep_apart_with: [],
+    };
+    const next = { ...state, guests: [...state.guests, guest] };
+    const previous = state.plan?.ok ? state.plan.assignment : null;
+    const result = solveLocal(next, 42);
+    setState({ ...next, plan: result });
+    const moves = showResult(result, previous, next.guests);
+    if (result.ok && previous) {
+      setNotice(moves.length === 0
+        ? `${guest.name} seated. No one else moved.`
+        : `${guest.name} seated. ${moves.length} guest${moves.length === 1 ? '' : 's'} moved.`);
+    } else if (result.ok) {
+      setNotice(`${guest.name} seated.`);
+    }
   }
 
   function loadSample() {
     const next = sampleState();
+    guestCounter.current = next.guests.length;
     setState(next);
+    clearAnimation();
+    setSelectedTableId(null);
     setNotice(`${next.guests.length} sample guests and ${next.tables.length} sample tables loaded.`);
   }
 
-  const plan = state.plan;
-  const moveCount = plan?.moves?.length || 0;
+  function resetAll() {
+    if (!window.confirm('Clear all guests, tables and the seating plan?')) return;
+    setState(resetState());
+    guestCounter.current = 0;
+    clearAnimation();
+    setSelectedTableId(null);
+    setQuery('');
+    setNotice('Local data cleared.');
+  }
+
+  function selectGroup(row) {
+    if (!row.tableIds.length) return;
+    const q = query.trim().toLowerCase();
+    if (q) {
+      const match = state.guests.find((g) => g.group_id === row.groupId && g.name.toLowerCase().includes(q));
+      const tid = match ? assignment[match.guest_id] : row.tableIds[0];
+      if (tid) setSelectedTableId(tid);
+    } else {
+      setSelectedTableId(row.tableIds[0]);
+    }
+    setSheetOpen(false);
+  }
+
+  const canSeat = state.guests.length > 0 && state.tables.length > 0;
 
   return (
     <main className="app">
       <header className="topbar">
-        <div>
-          <h1>Shaadi Seating Solver</h1>
-          <p>Seat everyone, then handle late changes with as few moves as possible.</p>
-        </div>
-        <div className="top-actions">
+        <h1>Shaadi Seating Solver</h1>
+        <div className="actions">
+          <button type="button" className="btn primary" onClick={seatEveryone} disabled={!canSeat}>
+            {state.plan?.ok ? 'Re-seat everyone' : 'Seat everyone'}
+          </button>
+          <button type="button" className="btn" onClick={addLateRsvp}>Late RSVP</button>
           <button type="button" className="btn" onClick={loadSample}>Load sample</button>
-          <button type="button" className="btn" onClick={() => { setState(resetState()); setNotice('Local data cleared.'); }}>Clear all</button>
+          <button type="button" className="btn tertiary" onClick={resetAll}>Clear all</button>
         </div>
       </header>
 
-      <section className="status-row" aria-label="Current status">
-        <span>{state.guests.length} guests</span>
-        <span>{state.tables.length} tables</span>
-        <span>{seatedCount} seated</span>
-        <button type="button" className="btn primary seat-button" onClick={seatEveryone} disabled={solving || !state.guests.length || !state.tables.length}>
-          {solving ? 'Seating…' : plan?.ok ? 'Re-seat everyone' : 'Seat everyone'}
-        </button>
-      </section>
-
-      {notice && <div className={plan && !plan.ok ? 'notice error' : 'notice'} role="status">{notice}</div>}
+      {notice && <div className={state.plan && !state.plan.ok ? 'notice error' : 'notice'} role="status">{notice}</div>}
+      {state.plan && !state.plan.ok && state.plan.blocking_rule && (
+        <div className="error-box" role="alert"><p>{state.plan.message}</p></div>
+      )}
 
       <div className="workspace">
-        <div className="left-column">
-          <FilePanel title="Add guests" hint="Columns: name, group_id, is_elder, needs_wheelchair, keep_apart_with." value={guestCsv} onChange={setGuestCsv} onApply={applyGuests} errors={guestErrors} sample={SAMPLE_GUEST_CSV} sampleLabel="Use sample guests" />
-          <FilePanel title="Set tables" hint="Columns: name, capacity, is_accessible, is_warm." value={tableCsv} onChange={setTableCsv} onApply={applyTables} errors={tableErrors} sample={SAMPLE_TABLE_CSV} sampleLabel="Use sample tables" />
-          <section className="panel">
-            <h2>Add one table</h2>
-            <TableForm onAdd={addTable} />
-          </section>
-        </div>
-
-        <section className="floor-panel" aria-labelledby="floor-title">
-          <div className="floor-heading">
-            <h2 id="floor-title">Floor map</h2>
-          </div>
-          <FloorMap state={state} selectedTableId={selectedTableId} onSelectTable={setSelectedTableId} />
-          {plan && !plan.ok && plan.blocking_rule && (
-            <div className="error-box" role="alert">
-              <h3>No seating plan</h3>
-              <p>{plan.message}</p>
+        <aside className={`rail${sheetOpen ? ' open' : ''}`} aria-label="Guest list and import">
+          <button
+            type="button"
+            className="sheet-handle"
+            aria-expanded={sheetOpen}
+            aria-controls="guest-sheet"
+            onClick={() => setSheetOpen((v) => !v)}
+          >
+            <span>Guests</span>
+            <span className="count" aria-label={`${state.guests.length} guests`}>{state.guests.length}</span>
+          </button>
+          <div id="guest-sheet" className="sheet-body">
+            <label className="field" htmlFor="guest-search">Find a guest</label>
+            <input id="guest-search" type="search" name="guest-search" placeholder="Name or family" autoComplete="off" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <p className="muted rail-note">Select a family to open its table. Names appear in the table panel.</p>
+            <div className="guest-groups">
+              {groupCards.length === 0 && <p className="empty">{state.guests.length ? 'No families match that search.' : 'No guests yet.'}</p>}
+              {groupCards.map((row) => (
+                <button
+                  key={row.groupId}
+                  type="button"
+                  className={`group-row${row.tableIds.includes(selectedTableId) ? ' active' : ''}`}
+                  onClick={() => selectGroup(row)}
+                  disabled={!row.tableIds.length}
+                >
+                  <span className="group-name">{row.label}</span>
+                  <span className="group-meta">
+                    <span>{row.count} guest{row.count === 1 ? '' : 's'}</span>
+                    <span>{row.tableLabel}</span>
+                  </span>
+                  {row.matchedName && query.trim() ? <span className="group-match">Match found</span> : null}
+                </button>
+              ))}
             </div>
-          )}
-          {plan?.ok && (
-            <section className="panel moves-panel" aria-labelledby="moves-title">
-              <h2 id="moves-title">Moved guests ({moveCount})</h2>
-              <MoveList moves={plan.moves || []} />
-            </section>
+            <FilePanel title="Add guests" hint="Columns: name, group_id, is_elder, needs_wheelchair, keep_apart_with." value={guestCsv} onChange={setGuestCsv} onApply={applyGuests} errors={guestErrors} sample={SAMPLE_GUEST_CSV} sampleLabel="Use sample guests" />
+            <FilePanel title="Set tables" hint="Columns: name, capacity, is_accessible, is_warm." value={tableCsv} onChange={setTableCsv} onApply={applyTables} errors={tableErrors} sample={SAMPLE_TABLE_CSV} sampleLabel="Use sample tables" />
+            <details className="import-block">
+              <summary>Add a table</summary>
+              <TableForm onAdd={addTable} />
+            </details>
+          </div>
+        </aside>
+
+        <section className="floor-area" aria-labelledby="floor-title">
+          <div className="floor-heading"><h2 id="floor-title">Venue floor</h2></div>
+          <div className="status-bar" role="status" aria-label="Seating status">
+            <span>seated <strong>{seatedCount}</strong></span>
+            <span>unmet wishes <strong className={unmet ? 'broken' : ''}>{unmet}</strong></span>
+            <span>guests moved <strong>{movedCount}</strong></span>
+          </div>
+          <div className="hall-wrap">
+            <Hall
+              state={state}
+              positions={positions}
+              seats={seats}
+              animation={animation}
+              movedIds={movedIds}
+              selectedTableId={selectedTableId}
+              onSelectTable={setSelectedTableId}
+              reduce={reduce}
+            />
+            {!state.tables.length && <p className="floor-empty">No tables yet. Add tables or load the sample.</p>}
+            <AnimatePresence>
+              {selected && (
+                <TablePanel
+                  key={selected.table_id}
+                  table={selected}
+                  guests={selectedGuests}
+                  moves={state.plan?.moves || []}
+                  onClose={() => setSelectedTableId(null)}
+                  reduce={reduce}
+                />
+              )}
+            </AnimatePresence>
+          </div>
+          {state.plan?.ok && (
+            <details className="moves-log">
+              <summary>Moved guests ({movedCount})</summary>
+              <MoveList moves={state.plan.moves || []} />
+            </details>
           )}
         </section>
       </div>
