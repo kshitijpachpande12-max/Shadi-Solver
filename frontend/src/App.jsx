@@ -119,8 +119,8 @@ function FilePanel({ title, hint, value, onChange, onApply, errors, sample, samp
       <label className="field" htmlFor={`${title}-textarea`}>CSV text</label>
       <textarea id={`${title}-textarea`} rows={6} value={value} onChange={(e) => onChange(e.target.value)} />
       <div className="actions">
-        <button type="button" className="btn primary" onClick={onApply}>Use CSV</button>
-        <button type="button" className="btn" onClick={() => onChange(sample)}>{sampleLabel}</button>
+        <button type="button" className="btn" onClick={onApply}>Use CSV</button>
+        <button type="button" className="btn tertiary" onClick={() => onChange(sample)}>{sampleLabel}</button>
       </div>
       {errors.length > 0 && (
         <div className="error-box" role="alert">
@@ -147,7 +147,7 @@ function TableForm({ onAdd }) {
       <input id="t-cap" type="number" min="1" max="50" value={capacity} onChange={(e) => setCapacity(e.target.value)} required />
       <label className="check"><input type="checkbox" checked={accessible} onChange={(e) => setAccessible(e.target.checked)} /> Accessible</label>
       <label className="check"><input type="checkbox" checked={warm} onChange={(e) => setWarm(e.target.checked)} /> Warm</label>
-      <button type="submit" className="btn primary">Add table</button>
+      <button type="submit" className="btn">Add table</button>
     </form>
   );
 }
