@@ -195,6 +195,7 @@ function Hall({ state, positions, seats, animation, movedIds, selectedTableId, o
               className={`table-node${t.is_warm ? ' warm' : ' draughty'}${t.is_accessible ? ' accessible' : ''}${selected ? ' selected' : ''}`}
               role="button"
               tabIndex={0}
+              aria-pressed={selected}
               aria-label={`${t.name}, ${filled} of ${t.capacity} seats filled, ${t.is_warm ? 'warm' : 'draughty'}, ${t.is_accessible ? 'accessible' : 'not accessible'}${unmet ? `, ${unmet} unmet wish` : ''}`}
               onClick={() => onSelectTable(t.table_id)}
               onKeyDown={(e) => {
