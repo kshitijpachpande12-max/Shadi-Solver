@@ -20,33 +20,35 @@ Table 4,10,true,true`;
 
 function tableLayout(tables) {
   const count = tables.length;
-  if (!count) return { positions: new Map(), viewBox: '0 0 760 360' };
+  if (!count) return { positions: new Map(), viewBox: '0 0 820 420', width: 820, height: 420, stageCx: 410 };
   const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(count))));
   const rows = Math.max(1, Math.ceil(count / cols));
-  const cellW = 194;
-  const cellH = 198;
+  const cellW = 192;
+  const cellH = 196;
   const radius = 58;
+  const padX = 112;
+  const gridWidth = (cols - 1) * cellW;
+  const width = Math.max(820, gridWidth + padX * 2);
+  const startX = (width - gridWidth) / 2;
+  const startY = 204;
   const positions = new Map();
   tables.forEach((t, i) => {
     const row = Math.floor(i / cols);
     const col = i % cols;
     const inRow = Math.min(cols, count - row * cols);
-    const rowStart = 152 + ((cols - inRow) * cellW) / 2;
+    const rowStart = startX + ((cols - inRow) * cellW) / 2;
     const x = rowStart + col * cellW;
-    const y = 214 + row * cellH;
+    const y = startY + row * cellH;
     positions.set(t.table_id, { x, y, r: radius, row, col, index: i + 1 });
   });
-  const minX = 52;
-  const minY = 24;
-  const width = Math.max(760, 152 + (cols - 1) * cellW + radius + 152);
-  const height = Math.max(360, 214 + (rows - 1) * cellH + radius + 108);
-  return { positions, viewBox: `${minX} ${minY} ${width - minX} ${height - minY}` };
+  const height = Math.max(420, startY + (rows - 1) * cellH + radius + 92);
+  return { positions, viewBox: `0 0 ${width} ${height}`, width, height, stageCx: width / 2 };
 }
 
 function seatPoint(pos, index, capacity) {
   const total = Math.max(1, capacity);
   const angle = -Math.PI / 2 + (index * 2 * Math.PI) / total;
-  const orbit = pos.r * 0.74;
+  const orbit = pos.r * 0.81;
   return { x: pos.x + Math.cos(angle) * orbit, y: pos.y + Math.sin(angle) * orbit };
 }
 
@@ -164,29 +166,45 @@ function MoveList({ moves }) {
   );
 }
 
-function Hall({ state, positions, seats, animation, movedIds, selectedTableId, onSelectTable, reduce }) {
+function Hall({ state, layout, seats, animation, movedIds, selectedTableId, onSelectTable, reduce, zoom }) {
+  const { positions, viewBox, width, height, stageCx } = layout;
   const assignment = state.plan?.ok ? state.plan.assignment || {} : {};
   const tableIndex = new Map(state.tables.map((t, i) => [t.table_id, i]));
-  const seatedAt = (tid) => Object.values(assignment).filter((id) => id === tid).length;
+  const seatedCounts = new Map();
+  Object.values(assignment).forEach((tid) => {
+    seatedCounts.set(tid, (seatedCounts.get(tid) || 0) + 1);
+  });
+  const stageLeft = stageCx - 190;
+  const stageRight = stageCx + 190;
 
   return (
     <div className="hall-scroll">
-      <svg className="hall-svg" viewBox={`0 0 ${HALL_W} ${HALL_H}`} role="img" aria-label="Venue floor plan">
-        <path className="stage-shape" d="M 270 76 Q 450 38 630 76 L 606 116 Q 450 86 294 116 Z" />
-        <text className="stage-label" x="450" y="84">Stage</text>
-        <line className="annotation-line" x1="96" y1="500" x2="228" y2="500" />
-        <text className="annotation" x="96" y="480">Entrance</text>
-        <path className="annotation-line" d="M 734 508 L 800 508 L 800 476" />
-        <text className="annotation" x="746" y="492">Draughty door</text>
+      <svg
+        className="hall-svg"
+        viewBox={viewBox}
+        preserveAspectRatio="xMidYMid meet"
+        style={zoom === 1 ? { width: '100%', height: '100%' } : { width: `${Math.round(zoom * 100)}%`, height: `${Math.round(zoom * 100)}%` }}
+        role="img"
+        aria-label="Venue floor plan"
+      >
+        <path
+          className="stage-shape"
+          d={`M ${stageLeft} 64 Q ${stageCx} 26 ${stageRight} 64 L ${stageRight - 22} 106 Q ${stageCx} 78 ${stageLeft + 22} 106 Z`}
+        />
+        <text className="stage-label" x={stageCx} y="74">Stage</text>
+        <line className="annotation-line" x1="56" y1={height - 34} x2="184" y2={height - 34} />
+        <text className="annotation" x="56" y={height - 46}>Entrance</text>
+        <path className="annotation-line draught-door" d={`M ${width - 148} ${height - 34} L ${width - 56} ${height - 34} L ${width - 56} ${height - 68}`} />
+        <text className="annotation" x={width - 150} y={height - 46}>Draughty door</text>
 
         {state.tables.map((t) => {
           const pos = positions.get(t.table_id);
           if (!pos) return null;
-          const seatR = Math.max(2.5, Math.min(5, pos.r * 0.1));
+          const seatR = Math.max(4, Math.min(6, pos.r * 0.1));
           const list = seats.get(t.table_id) || [];
           const selected = selectedTableId === t.table_id;
           const unmet = list.filter((s) => s.broken).length;
-          const filled = seatedAt(t.table_id);
+          const filled = seatedCounts.get(t.table_id) || 0;
           return (
             <g
               key={t.table_id}
@@ -203,10 +221,10 @@ function Hall({ state, positions, seats, animation, movedIds, selectedTableId, o
                 }
               }}
             >
-              {selected && <circle className="selection-ring" cx={pos.x} cy={pos.y} r={pos.r + 8} />}
+              {selected && <circle className="selection-ring" cx={pos.x} cy={pos.y} r={pos.r + 9} />}
               <circle className="table-outline" cx={pos.x} cy={pos.y} r={pos.r} />
               <text className="table-caption" x={pos.x} y={pos.y + 5}>{t.name}</text>
-              <text className="table-note" x={pos.x} y={pos.y + pos.r + 18}>
+              <text className="table-note" x={pos.x} y={pos.y + pos.r + 22}>
                 {t.is_warm ? 'warm' : 'draughty'}{t.is_accessible ? ', accessible' : ''}
               </text>
               {Array.from({ length: t.capacity }, (_, i) => {
@@ -563,16 +581,17 @@ export default function App() {
             <span>unmet wishes <strong className={unmet ? 'broken' : ''}>{unmet}</strong></span>
             <span>guests moved <strong>{movedCount}</strong></span>
           </div>
-          <div className="hall-wrap">
+          <div className={`hall-wrap${selected ? ' has-panel' : ''}`}>
             <Hall
               state={state}
-              positions={positions}
+              layout={layout}
               seats={seats}
               animation={animation}
               movedIds={movedIds}
               selectedTableId={selectedTableId}
               onSelectTable={setSelectedTableId}
               reduce={reduce}
+              zoom={zoom}
             />
             {!state.tables.length && <p className="floor-empty">No tables yet. Add tables or load the sample.</p>}
             <AnimatePresence>
