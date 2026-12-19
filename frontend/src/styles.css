@@ -9,7 +9,7 @@
 }
 
 * { box-sizing: border-box; }
-html { background: var(--ground); }
+html { background: var(--ground); color-scheme: light; }
 body {
   margin: 0;
   background: var(--ground);
