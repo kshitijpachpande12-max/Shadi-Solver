@@ -1,8 +1,106 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { loadState, saveState, resetState, sampleState } from './lib/demoStore.js';
 import { parseGuestCsv, parseTableCsv } from './lib/csv.js';
 import { solveLocal } from './lib/solveLocal.js';
+
+const FAMILY_COLORS = [
+  '#2B5B6C', // peacock teal
+  '#8C3B32', // terracotta vermilion
+  '#5F6E3E', // cardamom olive
+  '#7A4F73', // jamun plum
+  '#B06D22', // saffron ochre
+  '#3D5278', // indigo slate
+  '#6E5544', // sandalwood brown
+  '#3A6B5C', // sage emerald
+];
+
+function familyColorIndex(groupId) {
+  const s = String(groupId || '');
+  const digits = s.match(/\d+/);
+  if (digits) return (Number(digits[0]) - 1 + FAMILY_COLORS.length * 100) % FAMILY_COLORS.length;
+  let hash = 0;
+  for (let i = 0; i < s.length; i += 1) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
+  return hash % FAMILY_COLORS.length;
+}
+
+function familyColor(groupId) {
+  return FAMILY_COLORS[familyColorIndex(groupId)];
+}
+
+function familyInitials(groupId) {
+  const s = String(groupId || '').trim();
+  const fam = s.match(/^fam(\d+)$/i);
+  if (fam) return `F${fam[1]}`;
+  const late = s.match(/^late(\d+)$/i);
+  if (late) return `L${late[1]}`;
+  const parts = s.replace(/[_-]+/g, ' ').split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return s.slice(0, 2).toUpperCase() || '?';
+}
+
+function shortMoveLabel(m) {
+  const first = String(m.guest_name || '').trim().split(/\s+/)[0] || m.guest_name;
+  const fromNum = String(m.from_table || '').match(/\d+/)?.[0] || m.from_table;
+  const toNum = String(m.to_table || '').match(/\d+/)?.[0] || m.to_table;
+  return `${first} ${fromNum} to ${toNum}`;
+}
+
+function WheelchairIcon({ x, y }) {
+  return (
+    <g transform={`translate(${x}, ${y})`} className="table-icon" aria-hidden="true">
+      <circle cx="0" cy="-6" r="1.8" />
+      <path d="M -0.5 -3.5 L -0.5 2 L 4 2 L 6 6.2" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M -1.5 -0.8 A 4.2 4.2 0 1 0 3.2 4.5" fill="none" strokeWidth="1.5" strokeLinecap="round" />
+    </g>
+  );
+}
+
+function ElderIcon({ x, y, warn }) {
+  return (
+    <g transform={`translate(${x}, ${y})`} className={`table-icon${warn ? ' warn' : ''}`} aria-hidden="true">
+      <circle cx="0" cy="-6" r="1.8" />
+      <path d="M 0 -3.5 L -1 1.5 L -3 6.2 M -1 1.5 L 1.6 6.2 M 0 -2 L 3.8 0.5 L 4.5 6.2" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  );
+}
+
+function MandapStage({ cx }) {
+  const w = 396;
+  const left = cx - w / 2;
+  const right = cx + w / 2;
+  const beads = [];
+  const count = 17;
+  for (let i = 0; i < count; i += 1) {
+    const t = i / (count - 1);
+    const bx = left + 26 + t * (w - 52);
+    const sag = Math.sin(t * Math.PI * 3);
+    const by = 84 + Math.abs(sag) * 7;
+    const fill = i % 3 === 0 ? '#EDA100' : i % 3 === 1 ? '#E07A00' : '#C8321E';
+    beads.push(<circle key={i} cx={bx.toFixed(1)} cy={by.toFixed(1)} r={i % 2 === 0 ? 4.4 : 3.6} fill={fill} stroke="#6E3B00" strokeWidth="0.6" />);
+  }
+  const leaves = [];
+  for (let i = 0; i < 6; i += 1) {
+    const lx = left + 52 + i * ((w - 104) / 5);
+    leaves.push(<path key={i} d={`M ${lx - 4} 84 Q ${lx} 95 ${lx + 4} 84 Z`} fill="#4E6E47" opacity="0.72" />);
+  }
+  return (
+    <g className="mandap-stage" aria-hidden="true">
+      <rect className="stage-platform" x={left} y="24" width={w} height="74" rx="4" />
+      <rect className="stage-inner" x={left + 12} y="32" width={w - 24} height="56" rx="2" />
+      <path className="stage-arch" d={`M ${left + 20} 84 Q ${cx} 42 ${right - 20} 84`} />
+      <line className="stage-rib" x1={left + 20} y1="32" x2={cx} y2="62" />
+      <line className="stage-rib" x1={right - 20} y1="32" x2={cx} y2="62" />
+      <rect className="stage-pillar" x={left + 14} y="26" width="12" height="68" rx="1.5" />
+      <rect className="stage-pillar" x={right - 26} y="26" width="12" height="68" rx="1.5" />
+      <rect className="stage-pillar" x={left + 74} y="26" width="8" height="58" rx="1" />
+      <rect className="stage-pillar" x={right - 82} y="26" width="8" height="58" rx="1" />
+      {leaves}
+      {beads}
+      <text className="stage-label" x={cx} y="66">Mandap Stage</text>
+    </g>
+  );
+}
 
 const SAMPLE_GUEST_CSV = `name,group_id,is_elder,needs_wheelchair,keep_apart_with
 Aarav Sharma,fam1,true,false,
@@ -83,6 +181,7 @@ function buildAnimation(type, moves, reduce, key) {
 
 function decorateMoves(moves, tables, guests, previousAssignment, nextAssignment, positions) {
   const byName = new Map(tables.map((t) => [t.name, t]));
+  const guestById = new Map(guests.map((g) => [g.guest_id, g]));
   return (moves || []).map((m) => {
     const fromTable = byName.get(m.from_table);
     const toTable = byName.get(m.to_table);
@@ -99,7 +198,8 @@ function decorateMoves(moves, tables, guests, previousAssignment, nextAssignment
       x: (from.x + to.x) / 2 + (to.y - from.y) * 0.18,
       y: (from.y + to.y) / 2 - (to.x - from.x) * 0.18,
     };
-    return { ...m, from, to, mid, fromId: fromTable.table_id, toId: toTable.table_id };
+    const guest = guestById.get(m.guest_id);
+    return { ...m, group_id: guest?.group_id || '', from, to, mid, fromId: fromTable.table_id, toId: toTable.table_id };
   }).filter(Boolean);
 }
 
@@ -166,16 +266,13 @@ function MoveList({ moves }) {
   );
 }
 
-function Hall({ state, layout, seats, animation, movedIds, selectedTableId, onSelectTable, reduce, zoom }) {
+function Hall({ state, layout, seats, assignment, animation, movedIds, trails, viewMode, selectedTableId, onSelectTable, reduce, zoom }) {
   const { positions, viewBox, width, height, stageCx } = layout;
-  const assignment = state.plan?.ok ? state.plan.assignment || {} : {};
   const tableIndex = new Map(state.tables.map((t, i) => [t.table_id, i]));
   const seatedCounts = new Map();
   Object.values(assignment).forEach((tid) => {
     seatedCounts.set(tid, (seatedCounts.get(tid) || 0) + 1);
   });
-  const stageLeft = stageCx - 190;
-  const stageRight = stageCx + 190;
 
   return (
     <div className="hall-scroll">
@@ -187,24 +284,52 @@ function Hall({ state, layout, seats, animation, movedIds, selectedTableId, onSe
         role="img"
         aria-label="Venue floor plan"
       >
-        <path
-          className="stage-shape"
-          d={`M ${stageLeft} 64 Q ${stageCx} 26 ${stageRight} 64 L ${stageRight - 22} 106 Q ${stageCx} 78 ${stageLeft + 22} 106 Z`}
-        />
-        <text className="stage-label" x={stageCx} y="74">Stage</text>
-        <line className="annotation-line" x1="56" y1={height - 34} x2="184" y2={height - 34} />
-        <text className="annotation" x="56" y={height - 46}>Entrance</text>
-        <path className="annotation-line draught-door" d={`M ${width - 148} ${height - 34} L ${width - 56} ${height - 34} L ${width - 56} ${height - 68}`} />
-        <text className="annotation" x={width - 150} y={height - 46}>Draughty door</text>
+        <defs>
+          <pattern id="plan-grid-minor" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(22, 38, 31, 0.055)" strokeWidth="0.7" />
+          </pattern>
+          <pattern id="plan-grid" width="96" height="96" patternUnits="userSpaceOnUse">
+            <rect width="96" height="96" fill="url(#plan-grid-minor)" />
+            <path d="M 96 0 L 0 0 0 96" fill="none" stroke="rgba(22, 38, 31, 0.1)" strokeWidth="1" />
+          </pattern>
+          <radialGradient id="warm-wash" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stopColor="#EDA100" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#EDA100" stopOpacity="0.06" />
+          </radialGradient>
+          <pattern id="draught-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
+            <rect width="10" height="10" fill="#EDF3F5" />
+            <line x1="0" y1="0" x2="0" y2="10" stroke="#5A8396" strokeWidth="1.4" strokeOpacity="0.34" />
+          </pattern>
+        </defs>
+
+        <rect x="0" y="0" width={width} height={height} fill="#FBF7EC" />
+        <rect x="0" y="0" width={width} height={height} fill="url(#plan-grid)" />
+        <rect x="8" y="8" width={width - 16} height={height - 16} fill="none" stroke="rgba(22, 38, 31, 0.16)" strokeWidth="1.2" />
+
+        <MandapStage cx={stageCx} />
+
+        <line className="annotation-line" x1="48" y1={height - 30} x2="176" y2={height - 30} />
+        <text className="annotation" x="48" y={height - 42}>Entrance</text>
+
+        <path className="annotation-line draught-door" d={`M ${width - 156} ${height - 30} L ${width - 48} ${height - 30} L ${width - 48} ${height - 76}`} />
+        <text className="annotation" x={width - 156} y={height - 42}>Draughty door</text>
+        <g className="wind-lines" aria-hidden="true">
+          <path d={`M ${width - 48} ${height - 62} Q ${width - 84} ${height - 74} ${width - 118} ${height - 96}`} />
+          <path d={`M ${width - 48} ${height - 48} Q ${width - 96} ${height - 64} ${width - 138} ${height - 84}`} />
+          <path d={`M ${width - 52} ${height - 34} Q ${width - 94} ${height - 46} ${width - 122} ${height - 62}`} />
+        </g>
 
         {state.tables.map((t) => {
           const pos = positions.get(t.table_id);
           if (!pos) return null;
-          const seatR = Math.max(4, Math.min(6, pos.r * 0.1));
-          const list = seats.get(t.table_id) || [];
           const selected = selectedTableId === t.table_id;
+          const seatR = selected ? 7.8 : 5.4;
+          const list = seats.get(t.table_id) || [];
           const unmet = list.filter((s) => s.broken).length;
+          const hasElder = list.some((s) => s.guest.is_elder);
+          const hasWheelchair = list.some((s) => s.guest.needs_wheelchair);
           const filled = seatedCounts.get(t.table_id) || 0;
+          const showWheelchair = t.is_accessible || hasWheelchair;
           return (
             <g
               key={t.table_id}
@@ -221,59 +346,108 @@ function Hall({ state, layout, seats, animation, movedIds, selectedTableId, onSe
                 }
               }}
             >
-              {selected && <circle className="selection-ring" cx={pos.x} cy={pos.y} r={pos.r + 9} />}
-              <circle className="table-outline" cx={pos.x} cy={pos.y} r={pos.r} />
-              <text className="table-caption" x={pos.x} y={pos.y + 5}>{t.name}</text>
-              <text className="table-note" x={pos.x} y={pos.y + pos.r + 22}>
-                {t.is_warm ? 'warm' : 'draughty'}{t.is_accessible ? ', accessible' : ''}
+              {selected && <circle className="selection-ring" cx={pos.x} cy={pos.y} r={pos.r + 10} />}
+              <circle
+                className="table-outline"
+                cx={pos.x}
+                cy={pos.y}
+                r={pos.r}
+                fill={t.is_warm ? 'url(#warm-wash)' : 'url(#draught-hatch)'}
+              />
+              <text className="table-caption" x={pos.x} y={pos.y + 4}>{t.name}</text>
+              <text className="table-count" x={pos.x} y={pos.y + 18}>{filled}/{t.capacity}</text>
+              <text className="table-note" x={pos.x} y={pos.y + pos.r + 19}>
+                {t.is_warm ? 'warm' : 'draughty'}
               </text>
+              {showWheelchair && (
+                <WheelchairIcon x={pos.x + (hasElder ? -12 : 0)} y={pos.y + pos.r + 32} />
+              )}
+              {hasElder && (
+                <ElderIcon x={pos.x + (showWheelchair ? 12 : 0)} y={pos.y + pos.r + 32} warn={!t.is_warm} />
+              )}
               {Array.from({ length: t.capacity }, (_, i) => {
                 const info = list.find((s) => s.index === i);
-                if (info && animation.type === 'moves' && movedIds.has(info.guest.guest_id)) return null;
+                if (info && viewMode === 'after' && animation.type === 'moves' && movedIds.has(info.guest.guest_id)) return null;
                 const point = info ? { x: info.x, y: info.y } : seatPoint(pos, i, t.capacity);
                 const cls = info ? (info.broken ? 'seat-dot broken' : 'seat-dot filled') : 'seat-dot empty';
+                const fill = info ? (info.broken ? '#C8321E' : familyColor(info.guest.group_id)) : undefined;
                 if (info && animation.type === 'initial' && !reduce) {
-                  const delay = Math.min((tableIndex.get(t.table_id) || 0) * 0.05, 0.9) + Math.min(i * 0.006, 0.2);
+                  const delay = Math.min((tableIndex.get(t.table_id) || 0) * 0.04, 0.7) + Math.min(i * 0.005, 0.16);
                   return (
-                    <motion.circle
-                      key={`${animation.key}-${t.table_id}-${i}`}
+                    <g key={`${animation.key}-${t.table_id}-${i}`}>
+                      <motion.circle
+                        className={cls}
+                        cx={point.x}
+                        cy={point.y}
+                        fill={fill}
+                        initial={{ r: 0, opacity: 0 }}
+                        animate={{ r: seatR, opacity: 1 }}
+                        transition={{ duration: 0.22, delay, ease: 'easeOut' }}
+                      />
+                      {selected && (
+                        <text className="seat-initial" x={point.x} y={point.y + 2.7}>
+                          {familyInitials(info.guest.group_id)}
+                        </text>
+                      )}
+                    </g>
+                  );
+                }
+                return (
+                  <g key={`${t.table_id}-${i}`}>
+                    <circle
                       className={cls}
                       cx={point.x}
                       cy={point.y}
-                      initial={{ r: 0, opacity: 0 }}
-                      animate={{ r: seatR, opacity: 1 }}
-                      transition={{ duration: 0.2, delay, ease: 'easeOut' }}
+                      r={seatR}
+                      fill={fill}
                     />
-                  );
-                }
-                return <circle key={`${animation.key}-${t.table_id}-${i}`} className={cls} cx={point.x} cy={point.y} r={seatR} />;
+                    {info && selected && (
+                      <text className="seat-initial" x={point.x} y={point.y + 2.7}>
+                        {familyInitials(info.guest.group_id)}
+                      </text>
+                    )}
+                  </g>
+                );
               })}
             </g>
           );
         })}
 
-        {animation.type === 'moves' && !reduce && animation.moves.map((m) => (
-          <g key={`move-${animation.key}-${m.guest_id}`} className="move-group" aria-hidden="true">
-            <motion.path
-              className="move-path"
-              d={`M ${m.from.x} ${m.from.y} Q ${m.mid.x} ${m.mid.y} ${m.to.x} ${m.to.y}`}
-              initial={{ pathLength: 0, opacity: 0 }}
-              animate={{ pathLength: 1, opacity: 1 }}
-              transition={{ duration: 0.5, ease: 'easeOut' }}
-            />
-            <motion.circle
-              className="seat-dot moving"
-              r={4.5}
-              initial={{ cx: m.from.x, cy: m.from.y, fill: '#0F5E7A' }}
-              animate={{
-                cx: [m.from.x, m.mid.x, m.to.x],
-                cy: [m.from.y, m.mid.y, m.to.y],
-                fill: ['#0F5E7A', '#0F5E7A', '#16261F'],
-              }}
-              transition={{ duration: 0.9, ease: 'easeInOut', times: [0, 0.5, 1] }}
-            />
-          </g>
-        ))}
+        {trails.length > 0 && trails.map((m) => {
+          const label = shortMoveLabel(m);
+          const lx = (m.from.x + m.mid.x * 2 + m.to.x) / 4;
+          const ly = (m.from.y + m.mid.y * 2 + m.to.y) / 4;
+          const pillW = Math.max(66, label.length * 6.4 + 12);
+          return (
+            <g key={`trail-${m.guest_id}`} className="move-group" aria-hidden="true">
+              <motion.path
+                className={`move-path${viewMode === 'before' ? ' is-before' : ''}`}
+                d={`M ${m.from.x} ${m.from.y} Q ${m.mid.x} ${m.mid.y} ${m.to.x} ${m.to.y}`}
+                initial={reduce ? false : { pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: 1, opacity: viewMode === 'before' ? 0.5 : 0.95 }}
+                transition={{ duration: reduce ? 0 : 0.45, ease: 'easeOut' }}
+              />
+              <circle cx={m.from.x} cy={m.from.y} r="3.2" fill="#FBF7EC" stroke="#0F5E7A" strokeWidth="1.5" />
+              <g className="move-label-pill" transform={`translate(${lx}, ${ly})`}>
+                <rect x={-pillW / 2} y="-9" width={pillW} height="18" rx="9" />
+                <text x="0" y="3.5">{label}</text>
+              </g>
+              {viewMode === 'after' && animation.type === 'moves' && !reduce && (
+                <motion.circle
+                  className="seat-dot moving"
+                  r={5.5}
+                  initial={{ cx: m.from.x, cy: m.from.y, fill: '#0F5E7A' }}
+                  animate={{
+                    cx: [m.from.x, m.mid.x, m.to.x],
+                    cy: [m.from.y, m.mid.y, m.to.y],
+                    fill: ['#0F5E7A', '#0F5E7A', familyColor(m.group_id)],
+                  }}
+                  transition={{ duration: 0.85, ease: 'easeInOut', times: [0, 0.5, 1] }}
+                />
+              )}
+            </g>
+          );
+        })}
       </svg>
     </div>
   );
@@ -286,22 +460,29 @@ function TablePanel({ table, guests, moves, onClose, reduce }) {
     <motion.aside
       className="table-panel"
       aria-label={`${table.name} details`}
-      initial={{ x: '100%' }}
-      animate={{ x: 0 }}
-      exit={{ x: '100%' }}
+      initial={reduce ? { opacity: 0 } : { x: 24, opacity: 0 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={reduce ? { opacity: 0 } : { x: 24, opacity: 0 }}
       transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
     >
       <div className="panel-head">
-        <h2>{table.name}</h2>
-        <button type="button" className="btn" onClick={onClose}>Close</button>
+        <div>
+          <h2>{table.name}</h2>
+          <p className="panel-meta">
+            {table.capacity} seats · {table.is_warm ? 'Warm' : 'Draughty'} · {table.is_accessible ? 'Accessible' : 'Standard'}
+          </p>
+        </div>
+        <button type="button" className="btn btn-dark" onClick={onClose}>Close</button>
       </div>
-      <p>{table.capacity} seats. {table.is_warm ? 'Warm.' : 'Draughty.'} {table.is_accessible ? 'Accessible.' : 'Not accessible.'}</p>
-      <h3>Seated</h3>
+      <h3>Seated ({guests.length})</h3>
       {guests.length === 0 ? <p className="empty">No one is seated here yet.</p> : (
         <ul className="guest-list">
           {guests.map((g) => (
             <li key={g.guest_id}>
-              <span>{g.name}</span>
+              <span className="guest-row-name">
+                <span className="swatch" style={{ background: familyColor(g.group_id) }} aria-hidden="true" />
+                <span>{g.name}</span>
+              </span>
               <span className="tags">
                 {g.is_elder && <span>Elder</span>}
                 {g.needs_wheelchair && <span>Wheelchair</span>}
@@ -328,18 +509,22 @@ export default function App() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [animation, setAnimation] = useState({ type: 'none', moves: [], key: 0 });
+  const [lastReseat, setLastReseat] = useState(null);
+  const [viewMode, setViewMode] = useState('after');
   const [zoom, setZoom] = useState(1);
   const guestCounter = useRef(state.guests.length);
+  const setupRef = useRef(null);
   const reduce = useReducedMotion();
 
   useEffect(() => { saveState(state); }, [state]);
 
   const layout = useMemo(() => tableLayout(state.tables), [state.tables]);
   const positions = layout.positions;
-  const viewBox = layout.viewBox;
-  const assignment = useMemo(() => (state.plan?.ok ? state.plan.assignment || {} : {}), [state.plan]);
+  const currentAssignment = useMemo(() => (state.plan?.ok ? state.plan.assignment || {} : {}), [state.plan]);
+  const assignment = (viewMode === 'before' && lastReseat?.previousAssignment) ? lastReseat.previousAssignment : currentAssignment;
   const seats = useMemo(() => buildSeats(state.tables, state.guests, assignment, positions), [state.tables, state.guests, assignment, positions]);
   const movedIds = useMemo(() => new Set(animation.type === 'moves' ? animation.moves.map((m) => m.guest_id) : []), [animation]);
+  const trails = lastReseat?.moves || [];
   const seatedCount = Object.keys(assignment).length;
   const movedCount = state.plan?.moves?.length || 0;
 
@@ -395,8 +580,23 @@ export default function App() {
   function showResult(result, previousAssignment, guestList = state.guests) {
     const moves = previousAssignment ? decorateMoves(result.moves, state.tables, guestList, previousAssignment, result.assignment, positions) : [];
     setAnimation(buildAnimation(previousAssignment ? 'moves' : 'initial', moves, reduce, Date.now()));
+    if (previousAssignment && result.ok && moves.length) {
+      setLastReseat({ moves, previousAssignment, nextAssignment: result.assignment });
+      setViewMode('after');
+    } else if (!previousAssignment) {
+      setLastReseat(null);
+      setViewMode('after');
+    }
     setNotice(result.message);
     return moves;
+  }
+
+  function openCsvUpload() {
+    setSheetOpen(true);
+    if (setupRef.current) {
+      setupRef.current.open = true;
+      setupRef.current.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+    }
   }
 
   function applyGuests() {
@@ -405,6 +605,8 @@ export default function App() {
     if (parsed.errors.length) return;
     setState((s) => ({ ...s, guests: parsed.rows.map(({ line, ...g }) => g), plan: null }));
     clearAnimation();
+    setLastReseat(null);
+    setViewMode('after');
     setSelectedTableId(null);
     setNotice(`${parsed.rows.length} guests added. Seating plan cleared.`);
   }
@@ -415,6 +617,8 @@ export default function App() {
     if (parsed.errors.length) return;
     setState((s) => ({ ...s, tables: parsed.rows.map(({ line, ...t }) => t), plan: null }));
     clearAnimation();
+    setLastReseat(null);
+    setViewMode('after');
     setSelectedTableId(null);
     setNotice(`${parsed.rows.length} tables added. Seating plan cleared.`);
   }
@@ -469,6 +673,8 @@ export default function App() {
     guestCounter.current = next.guests.length;
     setState(next);
     clearAnimation();
+    setLastReseat(null);
+    setViewMode('after');
     setSelectedTableId(null);
     setNotice(`${next.guests.length} sample guests and ${next.tables.length} sample tables loaded.`);
   }
@@ -478,6 +684,8 @@ export default function App() {
     setState(resetState());
     guestCounter.current = 0;
     clearAnimation();
+    setLastReseat(null);
+    setViewMode('after');
     setSelectedTableId(null);
     setQuery('');
     setNotice('Local data cleared.');
@@ -499,6 +707,7 @@ export default function App() {
   const canSeat = state.guests.length > 0 && state.tables.length > 0;
 
   return (
+    <MotionConfig reducedMotion="user">
     <main className="app">
       <a className="skip-link" href="#main-content">Skip to floor plan</a>
       <header className="topbar">
@@ -544,7 +753,10 @@ export default function App() {
                   onClick={() => selectGroup(row)}
                   disabled={!row.tableIds.length}
                 >
-                  <span className="group-name">{row.label}</span>
+                  <span className="group-name">
+                    <span className="swatch" style={{ background: familyColor(row.groupId) }} aria-hidden="true" />
+                    <span>{row.label}</span>
+                  </span>
                   <span className="group-meta">
                     <span>{row.count} guest{row.count === 1 ? '' : 's'}</span>
                     <span>{row.tableLabel}</span>
@@ -553,7 +765,7 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <details className="import-block setup-drawer">
+            <details ref={setupRef} className="import-block setup-drawer">
               <summary>Set up</summary>
               <div className="setup-body">
                 <FilePanel title="Add guests" hint="Columns: name, group_id, is_elder, needs_wheelchair, keep_apart_with." value={guestCsv} onChange={setGuestCsv} onApply={applyGuests} errors={guestErrors} sample={SAMPLE_GUEST_CSV} sampleLabel="Use sample guests" />
@@ -570,30 +782,71 @@ export default function App() {
         <section className="floor-area" aria-labelledby="floor-title" id="main-content" tabIndex={-1}>
           <div className="floor-heading">
             <h2 id="floor-title">Venue floor</h2>
-            <div className="zoom-controls" aria-label="Zoom hall">
-              <button type="button" className="btn zoom-btn" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(2)))} aria-label="Zoom out">-</button>
-              <button type="button" className="btn zoom-btn" onClick={() => setZoom(1)} aria-label="Reset zoom to 100 percent">{Math.round(zoom * 100)}%</button>
-              <button type="button" className="btn zoom-btn" onClick={() => setZoom((z) => Math.min(2, +(z + 0.2).toFixed(2)))} aria-label="Zoom in">+</button>
+            <div className="floor-controls">
+              {trails.length > 0 && (
+                <div className="view-toggle" role="group" aria-label="Compare seating before and after re-seat">
+                  <button
+                    type="button"
+                    className={`toggle-btn${viewMode === 'before' ? ' active' : ''}`}
+                    aria-pressed={viewMode === 'before'}
+                    onClick={() => setViewMode('before')}
+                  >
+                    {viewMode === 'before' && <motion.span layoutId="toggle-pill" className="toggle-pill" transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }} />}
+                    <span className="toggle-label">Before</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`toggle-btn${viewMode === 'after' ? ' active' : ''}`}
+                    aria-pressed={viewMode === 'after'}
+                    onClick={() => setViewMode('after')}
+                  >
+                    {viewMode === 'after' && <motion.span layoutId="toggle-pill" className="toggle-pill" transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }} />}
+                    <span className="toggle-label">After</span>
+                  </button>
+                </div>
+              )}
+              <div className="zoom-controls" aria-label="Zoom hall">
+                <button type="button" className="btn zoom-btn" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(2)))} aria-label="Zoom out">-</button>
+                <button type="button" className="btn zoom-btn" onClick={() => setZoom(1)} aria-label="Reset zoom to 100 percent">{Math.round(zoom * 100)}%</button>
+                <button type="button" className="btn zoom-btn" onClick={() => setZoom((z) => Math.min(2, +(z + 0.2).toFixed(2)))} aria-label="Zoom in">+</button>
+              </div>
             </div>
           </div>
           <div className="status-bar" role="status" aria-label="Seating status">
-            <span>seated <strong>{seatedCount}</strong></span>
-            <span>unmet wishes <strong className={unmet ? 'broken' : ''}>{unmet}</strong></span>
-            <span>guests moved <strong>{movedCount}</strong></span>
+            <span className="metric"><strong className="metric-num">{seatedCount}</strong><span className="metric-label">seated</span></span>
+            <span className="metric"><strong className={`metric-num${unmet ? ' broken' : ''}`}>{unmet}</strong><span className="metric-label">unmet wishes</span></span>
+            <span className="metric"><strong className="metric-num">{movedCount}</strong><span className="metric-label">moved</span></span>
           </div>
           <div className={`hall-wrap${selected ? ' has-panel' : ''}`}>
             <Hall
               state={state}
               layout={layout}
               seats={seats}
+              assignment={assignment}
               animation={animation}
               movedIds={movedIds}
+              trails={trails}
+              viewMode={viewMode}
               selectedTableId={selectedTableId}
               onSelectTable={setSelectedTableId}
               reduce={reduce}
               zoom={zoom}
             />
-            {!state.tables.length && <p className="floor-empty">No tables yet. Add tables or load the sample.</p>}
+            {!state.tables.length && (
+              <motion.div
+                className="floor-empty-card"
+                initial={reduce ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: reduce ? 0 : 0.25, ease: 'easeOut' }}
+              >
+                <h3>Start your floor plan</h3>
+                <p>Load the 12-table wedding sample or upload guest and table CSV files.</p>
+                <div className="actions">
+                  <button type="button" className="btn primary" onClick={loadSample}>Load sample</button>
+                  <button type="button" className="btn btn-ivory" onClick={openCsvUpload}>Upload CSV</button>
+                </div>
+              </motion.div>
+            )}
             <AnimatePresence>
               {selected && (
                 <TablePanel
@@ -616,5 +869,6 @@ export default function App() {
         </section>
       </div>
     </main>
+    </MotionConfig>
   );
 }
