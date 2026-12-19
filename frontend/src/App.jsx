@@ -18,37 +18,35 @@ Table 2,10,false,false
 Table 3,10,false,true
 Table 4,10,true,true`;
 
-const HALL_W = 900;
-const HALL_H = 560;
-
 function tableLayout(tables) {
   const count = tables.length;
-  const cols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(count))));
+  if (!count) return { positions: new Map(), viewBox: '0 0 760 360' };
+  const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(count))));
   const rows = Math.max(1, Math.ceil(count / cols));
-  const cellW = Math.min(190, 820 / cols);
-  const cellH = Math.min(132, 320 / rows);
-  const radius = Math.max(16, Math.min(42, cellW * 0.24, cellH * 0.31));
+  const cellW = 194;
+  const cellH = 198;
+  const radius = 58;
   const positions = new Map();
   tables.forEach((t, i) => {
     const row = Math.floor(i / cols);
     const col = i % cols;
     const inRow = Math.min(cols, count - row * cols);
-    const rowStart = (HALL_W - (inRow - 1) * cellW) / 2;
-    positions.set(t.table_id, {
-      x: rowStart + col * cellW,
-      y: 168 + row * cellH,
-      r: radius,
-      row,
-      col,
-    });
+    const rowStart = 152 + ((cols - inRow) * cellW) / 2;
+    const x = rowStart + col * cellW;
+    const y = 214 + row * cellH;
+    positions.set(t.table_id, { x, y, r: radius, row, col, index: i + 1 });
   });
-  return positions;
+  const minX = 52;
+  const minY = 24;
+  const width = Math.max(760, 152 + (cols - 1) * cellW + radius + 152);
+  const height = Math.max(360, 214 + (rows - 1) * cellH + radius + 108);
+  return { positions, viewBox: `${minX} ${minY} ${width - minX} ${height - minY}` };
 }
 
 function seatPoint(pos, index, capacity) {
   const total = Math.max(1, capacity);
   const angle = -Math.PI / 2 + (index * 2 * Math.PI) / total;
-  const orbit = pos.r * 0.78;
+  const orbit = pos.r * 0.74;
   return { x: pos.x + Math.cos(angle) * orbit, y: pos.y + Math.sin(angle) * orbit };
 }
 
@@ -312,12 +310,15 @@ export default function App() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [animation, setAnimation] = useState({ type: 'none', moves: [], key: 0 });
+  const [zoom, setZoom] = useState(1);
   const guestCounter = useRef(state.guests.length);
   const reduce = useReducedMotion();
 
   useEffect(() => { saveState(state); }, [state]);
 
-  const positions = useMemo(() => tableLayout(state.tables), [state.tables]);
+  const layout = useMemo(() => tableLayout(state.tables), [state.tables]);
+  const positions = layout.positions;
+  const viewBox = layout.viewBox;
   const assignment = useMemo(() => (state.plan?.ok ? state.plan.assignment || {} : {}), [state.plan]);
   const seats = useMemo(() => buildSeats(state.tables, state.guests, assignment, positions), [state.tables, state.guests, assignment, positions]);
   const movedIds = useMemo(() => new Set(animation.type === 'moves' ? animation.moves.map((m) => m.guest_id) : []), [animation]);
@@ -534,17 +535,29 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <FilePanel title="Add guests" hint="Columns: name, group_id, is_elder, needs_wheelchair, keep_apart_with." value={guestCsv} onChange={setGuestCsv} onApply={applyGuests} errors={guestErrors} sample={SAMPLE_GUEST_CSV} sampleLabel="Use sample guests" />
-            <FilePanel title="Set tables" hint="Columns: name, capacity, is_accessible, is_warm." value={tableCsv} onChange={setTableCsv} onApply={applyTables} errors={tableErrors} sample={SAMPLE_TABLE_CSV} sampleLabel="Use sample tables" />
-            <details className="import-block">
-              <summary>Add a table</summary>
-              <TableForm onAdd={addTable} />
+            <details className="import-block setup-drawer">
+              <summary>Set up</summary>
+              <div className="setup-body">
+                <FilePanel title="Add guests" hint="Columns: name, group_id, is_elder, needs_wheelchair, keep_apart_with." value={guestCsv} onChange={setGuestCsv} onApply={applyGuests} errors={guestErrors} sample={SAMPLE_GUEST_CSV} sampleLabel="Use sample guests" />
+                <FilePanel title="Set tables" hint="Columns: name, capacity, is_accessible, is_warm." value={tableCsv} onChange={setTableCsv} onApply={applyTables} errors={tableErrors} sample={SAMPLE_TABLE_CSV} sampleLabel="Use sample tables" />
+                <div className="import-block inner-add">
+                  <p className="field">Add a table</p>
+                  <TableForm onAdd={addTable} />
+                </div>
+              </div>
             </details>
           </div>
         </aside>
 
         <section className="floor-area" aria-labelledby="floor-title" id="main-content" tabIndex={-1}>
-          <div className="floor-heading"><h2 id="floor-title">Venue floor</h2></div>
+          <div className="floor-heading">
+            <h2 id="floor-title">Venue floor</h2>
+            <div className="zoom-controls" aria-label="Zoom hall">
+              <button type="button" className="btn zoom-btn" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(2)))} aria-label="Zoom out">-</button>
+              <button type="button" className="btn zoom-btn" onClick={() => setZoom(1)} aria-label="Reset zoom to 100 percent">{Math.round(zoom * 100)}%</button>
+              <button type="button" className="btn zoom-btn" onClick={() => setZoom((z) => Math.min(2, +(z + 0.2).toFixed(2)))} aria-label="Zoom in">+</button>
+            </div>
+          </div>
           <div className="status-bar" role="status" aria-label="Seating status">
             <span>seated <strong>{seatedCount}</strong></span>
             <span>unmet wishes <strong className={unmet ? 'broken' : ''}>{unmet}</strong></span>
