@@ -121,6 +121,29 @@ button { cursor: pointer; touch-action: manipulation; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .notice, .error-box { padding: 7px 20px; margin: 0; font-size: 14px; }
+.late-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 20px;
+  background: #EFE8D6;
+  border-bottom: 1px solid var(--ink);
+  font-size: 14px;
+}
+.late-panel label { font-weight: 600; color: var(--ink); }
+.late-panel input[type='number'] {
+  width: 72px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.late-check { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
+.late-check input { width: 18px; height: 18px; accent-color: var(--select); }
+.late-panel .btn { min-height: 36px; padding: 5px 12px; font-size: 13px; }
 .notice {
   background: #EFE8D6;
   color: var(--ink);
@@ -511,14 +534,14 @@ button { cursor: pointer; touch-action: manipulation; }
   .topbar { gap: 8px; padding: 8px 12px; }
   .topbar h1 { font-size: 21px; }
   .topbar .actions {
-    display: grid;
-    grid-template-columns: repeat(4, auto);
-    justify-content: start;
+    display: flex;
+    flex-wrap: wrap;
     gap: 5px;
     width: 100%;
   }
-  .topbar .actions .btn { min-height: 36px; padding: 5px 8px; font-size: 12px; white-space: nowrap; }
-  .topbar .actions .btn.tertiary { padding: 5px 4px; }
+  .topbar .actions .btn { min-height: 34px; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
+  .topbar .actions .btn.tertiary { padding: 4px 6px; }
+  .late-panel { padding: 8px 12px; gap: 6px 10px; }
   .notice, .error-box { padding: 6px 12px; font-size: 13px; }
   .workspace { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   .floor-area { flex: 1; min-height: 0; padding: 8px 10px 6px; }

@@ -1,6 +1,6 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
-import { loadState, saveState, resetState, sampleState } from './lib/demoStore.js';
+import { loadState, saveState, resetState, sampleState, demoEventState } from './lib/demoStore.js';
 import { parseGuestCsv, parseTableCsv } from './lib/csv.js';
 import { solveLocal } from './lib/solveLocal.js';
 
@@ -119,7 +119,9 @@ Table 4,10,true,true`;
 function tableLayout(tables) {
   const count = tables.length;
   if (!count) return { positions: new Map(), viewBox: '0 0 820 420', width: 820, height: 420, stageCx: 410 };
-  const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(count))));
+  const cols = count <= 16
+    ? Math.max(1, Math.min(4, Math.ceil(Math.sqrt(count))))
+    : Math.max(4, Math.min(7, Math.ceil(Math.sqrt(count * 1.35))));
   const rows = Math.max(1, Math.ceil(count / cols));
   const cellW = 192;
   const cellH = 204;
@@ -531,6 +533,10 @@ export default function App() {
   const [lastReseat, setLastReseat] = useState(null);
   const [viewMode, setViewMode] = useState('after');
   const [zoom, setZoom] = useState(1);
+  const [lateOpen, setLateOpen] = useState(false);
+  const [lateSize, setLateSize] = useState(4);
+  const [lateAccessible, setLateAccessible] = useState(false);
+  const [scratchMoved, setScratchMoved] = useState(null);
   const guestCounter = useRef(state.guests.length);
   const setupRef = useRef(null);
   const reduce = useReducedMotion();
@@ -575,7 +581,12 @@ export default function App() {
     map.forEach((entry) => {
       const tableIds = [...entry.tableIds];
       const tableLabel = tableIds.length === 1 ? (tableById.get(tableIds[0])?.name || 'one table') : tableIds.length > 1 ? `${tableIds.length} tables` : 'not seated';
-      const label = /^\d+$/.test(String(entry.groupId).replace(/\D/g, '')) ? `Family ${String(entry.groupId).replace(/\D/g, '')}` : String(entry.groupId);
+      const gid = String(entry.groupId);
+      const label = gid.startsWith('late_')
+        ? 'Late family'
+        : /^\d+$/.test(gid.replace(/\D/g, ''))
+          ? `Family ${gid.replace(/\D/g, '')}`
+          : gid;
       const matches = !q || label.toLowerCase().includes(q) || Boolean(entry.matchedName);
       if (matches) rows.push({ ...entry, label, tableLabel, tableIds, matches });
     });
@@ -663,31 +674,58 @@ export default function App() {
     showResult(result, previous, state.guests);
   }
 
-  function addLateRsvp() {
+  function submitLateFamily(e) {
+    e.preventDefault();
     if (!state.tables.length) {
-      setNotice('Add tables before adding a late guest.');
+      setNotice('Add tables before adding a late family.');
+      setLateOpen(false);
       return;
     }
-    guestCounter.current += 1;
-    const guest = {
-      guest_id: `late_${Date.now()}`,
-      name: `Late guest ${guestCounter.current}`,
-      group_id: `late${guestCounter.current}`,
-      is_elder: false,
-      needs_wheelchair: false,
-      keep_apart_with: [],
-    };
-    const next = { ...state, guests: [...state.guests, guest] };
+    const size = Math.max(1, Math.min(12, Math.floor(Number(lateSize) || 1)));
+    const stamp = Date.now();
+    const famId = `late_${stamp}`;
+    const familyLabel = `Late family ${guestCounter.current + 1}`;
+    const newGuests = [];
+    for (let i = 0; i < size; i += 1) {
+      guestCounter.current += 1;
+      newGuests.push({
+        guest_id: `late_${stamp}_${i + 1}`,
+        name: `${familyLabel} #${i + 1}`,
+        group_id: famId,
+        is_elder: i === 0 && size >= 2,
+        needs_wheelchair: lateAccessible && i === 0,
+        keep_apart_with: [],
+      });
+    }
+    const next = { ...state, guests: [...state.guests, ...newGuests] };
     const previous = state.plan?.ok ? state.plan.assignment : null;
     const result = solveLocal(next, 42);
-    setState({ ...next, plan: result });
-    const moves = showResult(result, previous, next.guests);
+    let movedFromScratch = null;
     if (result.ok && previous) {
+      const scratch = solveLocal({ ...next, plan: null }, 42);
+      if (scratch.ok) {
+        let count = 0;
+        for (let i = 0; i < state.guests.length; i += 1) {
+          const gid = state.guests[i].guest_id;
+          if (previous[gid] && scratch.assignment[gid] && previous[gid] !== scratch.assignment[gid]) {
+            count += 1;
+          }
+        }
+        movedFromScratch = count;
+      }
+    }
+    setState({ ...next, plan: result });
+    setScratchMoved(movedFromScratch);
+    const moves = showResult(result, previous, next.guests);
+    setLateOpen(false);
+    if (result.ok && previous) {
+      const vsText = movedFromScratch !== null ? ` (vs ${movedFromScratch} moved from scratch)` : '';
+      const accText = lateAccessible ? ', accessible' : '';
       setNotice(moves.length === 0
-        ? `${guest.name} seated. No one else moved.`
-        : `${guest.name} seated. ${moves.length} guest${moves.length === 1 ? '' : 's'} moved.`);
+        ? `Late family (${size}${accText}) seated. No one else moved${vsText}.`
+        : `Late family (${size}${accText}) seated. ${moves.length} guest${moves.length === 1 ? '' : 's'} moved${vsText}.`);
     } else if (result.ok) {
-      setNotice(`${guest.name} seated.`);
+      setNotice(`Late family (${size}) seated.`);
     }
   }
 
@@ -697,9 +735,24 @@ export default function App() {
     setState(next);
     clearAnimation();
     setLastReseat(null);
+    setScratchMoved(null);
     setViewMode('after');
     setSelectedTableId(null);
     setNotice(`${next.guests.length} sample guests and ${next.tables.length} sample tables loaded.`);
+  }
+
+  function loadDemoEvent() {
+    const next = demoEventState();
+    guestCounter.current = next.guests.length;
+    setState(next);
+    clearAnimation();
+    setLastReseat(null);
+    setScratchMoved(null);
+    setViewMode('after');
+    setSelectedTableId(null);
+    const totalSeats = next.tables.reduce((s, t) => s + t.capacity, 0);
+    const pct = Math.round((next.guests.length / totalSeats) * 1000) / 10;
+    setNotice(`Demo event loaded: ${next.guests.length} synthetic guests, ${next.tables.length} tables (${totalSeats} seats, ${pct}% full).`);
   }
 
   function resetAll() {
@@ -708,6 +761,7 @@ export default function App() {
     guestCounter.current = 0;
     clearAnimation();
     setLastReseat(null);
+    setScratchMoved(null);
     setViewMode('after');
     setSelectedTableId(null);
     setQuery('');
@@ -739,16 +793,32 @@ export default function App() {
           <button type="button" className="btn primary" onClick={seatEveryone} disabled={!canSeat}>
             {state.plan?.ok ? 'Re-seat everyone' : 'Seat everyone'}
           </button>
-          <button type="button" className="btn" onClick={addLateRsvp}>Late RSVP</button>
+          <button type="button" className="btn" onClick={() => setLateOpen((v) => !v)} aria-expanded={lateOpen} aria-controls="late-rsvp-panel">Late RSVP</button>
+          <button type="button" className="btn" onClick={loadDemoEvent}>Load demo event</button>
           <button type="button" className="btn" onClick={loadSample}>Load sample</button>
           <button type="button" className="btn tertiary" onClick={resetAll}>Clear all</button>
         </div>
       </header>
 
-      {notice && <div className={state.plan && !state.plan.ok ? 'notice error' : 'notice'} role="status" aria-live="polite">{notice}</div>}
-      {state.plan && !state.plan.ok && state.plan.blocking_rule && (
-        <div className="error-box" role="alert"><p>{state.plan.message}</p></div>
-      )}
+      <div className="banners">
+        {lateOpen && (
+          <form id="late-rsvp-panel" className="late-panel" onSubmit={submitLateFamily}>
+            <label htmlFor="late-size">Family size</label>
+            <input id="late-size" type="number" min="1" max="12" value={lateSize} onChange={(e) => setLateSize(e.target.value)} required />
+            <label className="late-check">
+              <input type="checkbox" checked={lateAccessible} onChange={(e) => setLateAccessible(e.target.checked)} />
+              Needs accessible seating
+            </label>
+            <button type="submit" className="btn primary">Seat late family</button>
+            <button type="button" className="btn btn-ivory" onClick={() => setLateOpen(false)}>Cancel</button>
+          </form>
+        )}
+
+        {notice && <div className={state.plan && !state.plan.ok ? 'notice error' : 'notice'} role="status" aria-live="polite">{notice}</div>}
+        {state.plan && !state.plan.ok && state.plan.blocking_rule && (
+          <div className="error-box" role="alert"><p>{state.plan.message}</p></div>
+        )}
+      </div>
 
       <div className="workspace">
         <aside className={`rail${sheetOpen ? ' open' : ''}`} aria-label="Guest list and import">
@@ -883,8 +953,10 @@ export default function App() {
             </AnimatePresence>
           </div>
           {state.plan?.ok && (
-            <details className="moves-log">
-              <summary>Moved guests ({movedCount})</summary>
+            <details className="moves-log" open={movedCount > 0}>
+              <summary>
+                Moved guests ({movedCount}){scratchMoved !== null ? ` · vs ${scratchMoved} from scratch` : ''}
+              </summary>
               <MoveList moves={state.plan.moves || []} />
             </details>
           )}
