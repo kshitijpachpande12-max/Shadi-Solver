@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { loadState, saveState, resetState, sampleState } from './lib/demoStore.js';
 import { parseGuestCsv, parseTableCsv } from './lib/csv.js';
@@ -122,7 +122,7 @@ function tableLayout(tables) {
   const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(count))));
   const rows = Math.max(1, Math.ceil(count / cols));
   const cellW = 192;
-  const cellH = 196;
+  const cellH = 204;
   const radius = 58;
   const padX = 112;
   const gridWidth = (cols - 1) * cellW;
@@ -182,16 +182,31 @@ function buildAnimation(type, moves, reduce, key) {
 function decorateMoves(moves, tables, guests, previousAssignment, nextAssignment, positions) {
   const byName = new Map(tables.map((t) => [t.name, t]));
   const guestById = new Map(guests.map((g) => [g.guest_id, g]));
+  const prevByTable = new Map();
+  const nextByTable = new Map();
+  for (let i = 0; i < guests.length; i += 1) {
+    const g = guests[i];
+    const pTid = previousAssignment?.[g.guest_id];
+    if (pTid) {
+      if (!prevByTable.has(pTid)) prevByTable.set(pTid, []);
+      prevByTable.get(pTid).push(g.guest_id);
+    }
+    const nTid = nextAssignment?.[g.guest_id];
+    if (nTid) {
+      if (!nextByTable.has(nTid)) nextByTable.set(nTid, []);
+      nextByTable.get(nTid).push(g.guest_id);
+    }
+  }
   return (moves || []).map((m) => {
     const fromTable = byName.get(m.from_table);
     const toTable = byName.get(m.to_table);
     const fromPos = fromTable && positions.get(fromTable.table_id);
     const toPos = toTable && positions.get(toTable.table_id);
     if (!fromTable || !toTable || !fromPos || !toPos) return null;
-    const oldOrder = guests.filter((g) => previousAssignment?.[g.guest_id] === fromTable.table_id);
-    const newOrder = guests.filter((g) => nextAssignment?.[g.guest_id] === toTable.table_id);
-    const fromIndex = Math.max(0, oldOrder.findIndex((g) => g.guest_id === m.guest_id));
-    const toIndex = Math.max(0, newOrder.findIndex((g) => g.guest_id === m.guest_id));
+    const oldOrder = prevByTable.get(fromTable.table_id) || [];
+    const newOrder = nextByTable.get(toTable.table_id) || [];
+    const fromIndex = Math.max(0, oldOrder.indexOf(m.guest_id));
+    const toIndex = Math.max(0, newOrder.indexOf(m.guest_id));
     const from = seatPoint(fromPos, fromIndex, fromTable.capacity);
     const to = seatPoint(toPos, toIndex, toTable.capacity);
     const mid = {
@@ -266,13 +281,16 @@ function MoveList({ moves }) {
   );
 }
 
-function Hall({ state, layout, seats, assignment, animation, movedIds, trails, viewMode, selectedTableId, onSelectTable, reduce, zoom }) {
+const Hall = memo(function Hall({ state, layout, seats, assignment, animation, movedIds, trails, viewMode, selectedTableId, onSelectTable, reduce, zoom }) {
   const { positions, viewBox, width, height, stageCx } = layout;
-  const tableIndex = new Map(state.tables.map((t, i) => [t.table_id, i]));
-  const seatedCounts = new Map();
-  Object.values(assignment).forEach((tid) => {
-    seatedCounts.set(tid, (seatedCounts.get(tid) || 0) + 1);
-  });
+  const tableIndex = useMemo(() => new Map(state.tables.map((t, i) => [t.table_id, i])), [state.tables]);
+  const seatedCounts = useMemo(() => {
+    const counts = new Map();
+    Object.values(assignment).forEach((tid) => {
+      counts.set(tid, (counts.get(tid) || 0) + 1);
+    });
+    return counts;
+  }, [assignment]);
 
   return (
     <div className="hall-scroll">
@@ -311,19 +329,19 @@ function Hall({ state, layout, seats, assignment, animation, movedIds, trails, v
         <line className="annotation-line" x1="48" y1={height - 30} x2="176" y2={height - 30} />
         <text className="annotation" x="48" y={height - 42}>Entrance</text>
 
-        <path className="annotation-line draught-door" d={`M ${width - 156} ${height - 30} L ${width - 48} ${height - 30} L ${width - 48} ${height - 76}`} />
-        <text className="annotation" x={width - 156} y={height - 42}>Draughty door</text>
+        <path className="annotation-line draught-door" d={`M ${width - 156} ${height - 26} L ${width - 40} ${height - 26} L ${width - 40} ${height - 76}`} />
+        <text className="annotation" x={width - 166} y={height - 34}>Draughty door</text>
         <g className="wind-lines" aria-hidden="true">
-          <path d={`M ${width - 48} ${height - 62} Q ${width - 84} ${height - 74} ${width - 118} ${height - 96}`} />
-          <path d={`M ${width - 48} ${height - 48} Q ${width - 96} ${height - 64} ${width - 138} ${height - 84}`} />
-          <path d={`M ${width - 52} ${height - 34} Q ${width - 94} ${height - 46} ${width - 122} ${height - 62}`} />
+          <path d={`M ${width - 40} ${height - 68} Q ${width - 62} ${height - 72} ${width - 86} ${height - 86}`} />
+          <path d={`M ${width - 40} ${height - 54} Q ${width - 68} ${height - 60} ${width - 96} ${height - 72}`} />
+          <path d={`M ${width - 44} ${height - 40} Q ${width - 70} ${height - 46} ${width - 94} ${height - 56}`} />
         </g>
 
         {state.tables.map((t) => {
           const pos = positions.get(t.table_id);
           if (!pos) return null;
           const selected = selectedTableId === t.table_id;
-          const seatR = selected ? 7.8 : 5.4;
+          const seatR = selected ? 9.0 : 5.4;
           const list = seats.get(t.table_id) || [];
           const unmet = list.filter((s) => s.broken).length;
           const hasElder = list.some((s) => s.guest.is_elder);
@@ -356,17 +374,17 @@ function Hall({ state, layout, seats, assignment, animation, movedIds, trails, v
               />
               <text className="table-caption" x={pos.x} y={pos.y + 4}>{t.name}</text>
               <text className="table-count" x={pos.x} y={pos.y + 18}>{filled}/{t.capacity}</text>
-              <text className="table-note" x={pos.x} y={pos.y + pos.r + 19}>
+              <text className="table-note" x={pos.x} y={pos.y + pos.r + 24}>
                 {t.is_warm ? 'warm' : 'draughty'}
               </text>
               {showWheelchair && (
-                <WheelchairIcon x={pos.x + (hasElder ? -12 : 0)} y={pos.y + pos.r + 32} />
+                <WheelchairIcon x={pos.x + (hasElder ? -12 : 0)} y={pos.y + pos.r + 38} />
               )}
               {hasElder && (
-                <ElderIcon x={pos.x + (showWheelchair ? 12 : 0)} y={pos.y + pos.r + 32} warn={!t.is_warm} />
+                <ElderIcon x={pos.x + (showWheelchair ? 12 : 0)} y={pos.y + pos.r + 38} warn={!t.is_warm} />
               )}
               {Array.from({ length: t.capacity }, (_, i) => {
-                const info = list.find((s) => s.index === i);
+                const info = list[i];
                 if (info && viewMode === 'after' && animation.type === 'moves' && movedIds.has(info.guest.guest_id)) return null;
                 const point = info ? { x: info.x, y: info.y } : seatPoint(pos, i, t.capacity);
                 const cls = info ? (info.broken ? 'seat-dot broken' : 'seat-dot filled') : 'seat-dot empty';
@@ -451,7 +469,7 @@ function Hall({ state, layout, seats, assignment, animation, movedIds, trails, v
       </svg>
     </div>
   );
-}
+});
 
 function TablePanel({ table, guests, moves, onClose, reduce }) {
   const seated = guests.filter((g) => g.is_elder && !table.is_warm).length;
@@ -506,6 +524,7 @@ export default function App() {
   const [tableErrors, setTableErrors] = useState([]);
   const [selectedTableId, setSelectedTableId] = useState(null);
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [animation, setAnimation] = useState({ type: 'none', moves: [], key: 0 });
@@ -535,30 +554,34 @@ export default function App() {
   }, [state.guests, state.tables, state.plan, assignment]);
 
   const groupCards = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const tableById = new Map(state.tables.map((t) => [t.table_id, t]));
     const map = new Map();
-    state.guests.forEach((g) => {
-      if (!map.has(g.group_id)) {
-        map.set(g.group_id, { groupId: g.group_id, count: 0, names: [], tableIds: new Set() });
+    for (let i = 0; i < state.guests.length; i += 1) {
+      const g = state.guests[i];
+      let entry = map.get(g.group_id);
+      if (!entry) {
+        entry = { groupId: g.group_id, count: 0, matchedName: '', tableIds: new Set() };
+        map.set(g.group_id, entry);
       }
-      const entry = map.get(g.group_id);
       entry.count += 1;
-      entry.names.push(g.name.toLowerCase());
+      if (q && !entry.matchedName && g.name.toLowerCase().includes(q)) {
+        entry.matchedName = g.name;
+      }
       const tid = assignment[g.guest_id];
       if (tid) entry.tableIds.add(tid);
-    });
-    const rows = [...map.values()].map((entry) => {
+    }
+    const rows = [];
+    map.forEach((entry) => {
       const tableIds = [...entry.tableIds];
       const tableLabel = tableIds.length === 1 ? (tableById.get(tableIds[0])?.name || 'one table') : tableIds.length > 1 ? `${tableIds.length} tables` : 'not seated';
       const label = /^\d+$/.test(String(entry.groupId).replace(/\D/g, '')) ? `Family ${String(entry.groupId).replace(/\D/g, '')}` : String(entry.groupId);
-      const matchedName = q ? state.guests.find((g) => g.group_id === entry.groupId && g.name.toLowerCase().includes(q))?.name : '';
-      const matches = !q || label.toLowerCase().includes(q) || entry.names.some((n) => n.includes(q));
-      return { ...entry, label, tableLabel, tableIds, matches, matchedName };
-    }).filter((row) => row.matches);
+      const matches = !q || label.toLowerCase().includes(q) || Boolean(entry.matchedName);
+      if (matches) rows.push({ ...entry, label, tableLabel, tableIds, matches });
+    });
     rows.sort((a, b) => a.label.localeCompare(b.label));
     return rows;
-  }, [state.guests, state.tables, assignment, query]);
+  }, [state.guests, state.tables, assignment, deferredQuery]);
 
   const selected = state.tables.find((t) => t.table_id === selectedTableId) || null;
   const selectedGuests = selected ? (seats.get(selected.table_id) || []).map((s) => s.guest) : [];
@@ -722,7 +745,7 @@ export default function App() {
         </div>
       </header>
 
-      {notice && <div className={state.plan && !state.plan.ok ? 'notice error' : 'notice'} role="status">{notice}</div>}
+      {notice && <div className={state.plan && !state.plan.ok ? 'notice error' : 'notice'} role="status" aria-live="polite">{notice}</div>}
       {state.plan && !state.plan.ok && state.plan.blocking_rule && (
         <div className="error-box" role="alert"><p>{state.plan.message}</p></div>
       )}
@@ -742,7 +765,6 @@ export default function App() {
           <div id="guest-sheet" className="sheet-body">
             <label className="field" htmlFor="guest-search">Find a guest</label>
             <input id="guest-search" type="search" name="guest-search" placeholder="Name or family…" autoComplete="off" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)} />
-            <p className="muted rail-note">Select a family to open its table. Names appear in the table panel.</p>
             <div className="guest-groups">
               {groupCards.length === 0 && <p className="empty">{state.guests.length ? 'No families match that search.' : 'No guests yet.'}</p>}
               {groupCards.map((row) => (

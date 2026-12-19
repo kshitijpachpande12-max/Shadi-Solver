@@ -31,7 +31,7 @@ h1, h2, h3 {
   text-wrap: balance;
 }
 button, input, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 
 .skip-link {
@@ -196,6 +196,8 @@ button { cursor: pointer; }
   color: var(--paper);
   text-align: left;
   transition: background-color 0.12s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 54px;
 }
 .group-row:hover { background: rgba(251, 247, 236, 0.08); }
 .group-row.active {
@@ -432,12 +434,12 @@ button { cursor: pointer; }
 .seat-dot.moving { stroke: var(--select); stroke-width: 1.6; }
 .seat-initial {
   font-family: 'Hind', sans-serif;
-  font-size: 7.4px;
+  font-size: 7.2px;
   font-weight: 700;
   fill: var(--paper);
   text-anchor: middle;
   pointer-events: none;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
 }
 
 .move-path { fill: none; stroke: var(--select); stroke-width: 2.2; stroke-dasharray: 4 5; stroke-linecap: round; }
@@ -539,7 +541,7 @@ button { cursor: pointer; }
     border-top: 2px solid var(--warm);
     border-right: 0;
     background: var(--ink);
-    transform: translateY(calc(100% - 56px));
+    transform: translateY(calc(100% - 58px));
     transition: transform 0.2s ease-out;
   }
   .rail.open { transform: translateY(0); }
