@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "local:up": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/local-up.ps1",
+    "local:down": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/local-down.ps1"
   },
   "dependencies": {
     "motion": "^15.0.3",
