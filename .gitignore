@@ -8,3 +8,6 @@ __pycache__/
 .aws-sam/
 .local/
 .DS_Store
+.tmp-screenshots/
+*.log
+skills-lock.json
