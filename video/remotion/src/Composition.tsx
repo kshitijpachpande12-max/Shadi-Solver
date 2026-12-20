@@ -116,13 +116,13 @@ const ProblemCard: React.FC<{lines: string[]}> = ({lines}) => (
   </AbsoluteFill>
 );
 
-const HighlightBox: React.FC<{from: number; to: number; x: number; y: number; w: number; h: number; label: string}> = ({from, to, x, y, w, h, label}) => {
+const HighlightBox: React.FC<{from: number; to: number; x: number; y: number; w: number; h: number; label?: string}> = ({from, to, x, y, w, h, label}) => {
   const frame = useCurrentFrame();
   if (frame < Math.round(from * FPS) || frame >= Math.round(to * FPS)) return null;
   const s = 1 + 0.012 * Math.sin(frame / 5);
   return (
     <div style={{position: 'absolute', left: x, top: y, width: w, height: h, border: `5px solid ${GOLD}`, borderRadius: 12, boxSizing: 'border-box', transform: `scale(${s})`, transformOrigin: 'center'}}>
-      <div style={{position: 'absolute', left: 0, top: -40, fontFamily: hind, fontSize: 28, color: GOLD, background: INK, padding: '3px 10px', borderRadius: 4, whiteSpace: 'nowrap'}}>{label}</div>
+      {label ? <div style={{position: 'absolute', left: 0, top: -40, fontFamily: hind, fontSize: 28, color: GOLD, background: INK, padding: '3px 10px', borderRadius: 4, whiteSpace: 'nowrap'}}>{label}</div> : null}
     </div>
   );
 };
@@ -135,7 +135,7 @@ const Footage: React.FC = () => (
       objectFit="cover"
       style={{width: '100%', height: '100%'}}
     />
-    <HighlightBox from={26} to={55} x={270} y={188} w={900} h={42} label="Status bar" />
+    <HighlightBox from={26} to={55} x={270} y={188} w={900} h={42} />
     <HighlightBox from={29.3} to={33.3} x={705} y={321} w={72} h={90} label="Family colours" />
     <div style={{position: 'absolute', left: 24, top: 24, background: 'rgba(22,38,31,0.9)', color: IVORY, fontFamily: hind, fontSize: 24, padding: '6px 12px', borderRadius: 4}}>
       Real app capture · sped up
