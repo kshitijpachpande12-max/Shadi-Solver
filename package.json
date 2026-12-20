@@ -1,0 +1,7 @@
+{
+  "name": "shaadi-seating-solver-video",
+  "private": true,
+  "scripts": {
+    "video:render": "node scripts/render-video.mjs"
+  }
+}

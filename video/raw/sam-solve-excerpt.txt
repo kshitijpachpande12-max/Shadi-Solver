@@ -1,0 +1,9 @@
+Invoking src.handler.handler (python3.12)
+Using local image: public.ecr.aws/lambda/python:3.12-rapid-x86_64.
+
+Mounting C:\Users\KSHITIJ\OneDrive\Desktop\Personal projects\Winter hacks\.aws-sam\build\SeatingFunction as /var/task:ro,delegated, inside runtime container
+SAM_CONTAINER_ID: a2e3f2cee644a0b676d6d8149352d2f274095bf570cc03dc7a6fcc440c9ac664
+START RequestId: 9f6d084e-7bfe-4d05-9f4b-1aae2f6282bb Version: $LATEST
+{"level": "INFO", "msg": "solve_completed", "ok": true, "guest_count": 400, "table_count": 42, "move_count": 0, "blocking_rule": null}
+END RequestId: 9f6d084e-7bfe-4d05-9f4b-1aae2f6282bb
+REPORT RequestId: 9f6d084e-7bfe-4d05-9f4b-1aae2f6282bb	Init Duration: 0.08 ms	Duration: 3005.02 ms	Billed Duration: 3006 ms	Memory Size: 512 MB	Max Memory Used: 512 MB

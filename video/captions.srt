@@ -1,0 +1,75 @@
+1
+00:00:00,300 --> 00:00:05,000
+Shaadi Seating Solver. Seat 400 guests, then survive a late RSVP.
+
+2
+00:00:05,300 --> 00:00:09,000
+Winter wedding season.
+
+3
+00:00:09,300 --> 00:00:13,000
+400 guests. Grandparents need warmth. Wheelchair seats. Keep-apart uncles.
+
+4
+00:00:13,300 --> 00:00:17,000
+Then four guests RSVP late. Hand-seating moves everyone.
+
+5
+00:00:17,300 --> 00:00:21,400
+Load a demo: 400 guests, 42 tables.
+
+6
+00:00:24,500 --> 00:00:28,500
+One click sends the plan to Lambda.
+
+7
+00:00:42,000 --> 00:00:46,000
+Hard rules hold: capacity, access, keep-apart pairs.
+
+8
+00:00:46,300 --> 00:00:50,300
+Family colours show who sits together.
+
+9
+00:00:49,500 --> 00:00:53,200
+A family of 4 needs accessible seats.
+
+10
+00:01:04,300 --> 00:01:08,000
+From scratch would move 326 guests.
+
+11
+00:01:08,300 --> 00:01:12,000
+Only 15 guests move. Dotted trails show where.
+
+12
+00:01:12,300 --> 00:01:17,000
+API Gateway calls Lambda. Lambda uses DynamoDB.
+
+13
+00:01:17,300 --> 00:01:21,000
+Runs locally on AWS SAM CLI + Docker. No cloud deployment.
+
+14
+00:01:21,300 --> 00:01:25,000
+SAM starts a real Python Lambda runtime.
+
+15
+00:01:25,300 --> 00:01:30,000
+A real Lambda solved the 400-guest plan.
+
+16
+00:01:30,300 --> 00:01:36,000
+Status confirms: Solved by Lambda (SAM local).
+
+17
+00:01:37,300 --> 00:01:41,500
+Lambda solved 400 guests in 3.21 s.
+
+18
+00:01:41,800 --> 00:01:46,500
+Late RSVP: 15 moved, not 326.
+
+19
+00:01:47,300 --> 00:01:52,000
+Shaadi Seating Solver. Built for Winter Hacks.

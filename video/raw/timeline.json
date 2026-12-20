@@ -1,0 +1,65 @@
+{
+  "t0": 1797767141664,
+  "timeline": [
+    {
+      "name": "load_demo",
+      "startMs": 0,
+      "endMs": 4103,
+      "durMs": 4103
+    },
+    {
+      "name": "pause_after_load",
+      "startMs": 4103,
+      "endMs": 7692,
+      "durMs": 3589
+    },
+    {
+      "name": "seat_everyone",
+      "startMs": 7692,
+      "endMs": 27574,
+      "durMs": 19882,
+      "status": "Solved by Lambda (SAM local) · 3.21 s",
+      "bar": "400 seated 0 unmet wishes 0 moved Solved by Lambda (SAM local) · 3.21 s"
+    },
+    {
+      "name": "pause_after_seat",
+      "startMs": 27574,
+      "endMs": 31150,
+      "durMs": 3576
+    },
+    {
+      "name": "click_table",
+      "startMs": 31150,
+      "endMs": 35419,
+      "durMs": 4269
+    },
+    {
+      "name": "late_form",
+      "startMs": 35419,
+      "endMs": 37166,
+      "durMs": 1747
+    },
+    {
+      "name": "late_rsvp",
+      "startMs": 37166,
+      "endMs": 54742,
+      "durMs": 17576,
+      "status": "Solved by Lambda (SAM local) · 2.99 s",
+      "bar": "404 seated 0 unmet wishes 15 moved Solved by Lambda (SAM local) · 2.99 s",
+      "movesSummary": "Moved guests (15) · vs 326 from scratch",
+      "notice": "Late family (4, accessible) seated. 15 guests moved (vs 326 moved from scratch)."
+    },
+    {
+      "name": "pause_after_late",
+      "startMs": 54742,
+      "endMs": 58541,
+      "durMs": 3799
+    }
+  ],
+  "status": "Solved by Lambda (SAM local) · 3.21 s",
+  "status2": "Solved by Lambda (SAM local) · 2.99 s",
+  "bar": "400 seated 0 unmet wishes 0 moved Solved by Lambda (SAM local) · 3.21 s",
+  "bar2": "404 seated 0 unmet wishes 15 moved Solved by Lambda (SAM local) · 2.99 s",
+  "movesSummary": "Moved guests (15) · vs 326 from scratch",
+  "notice": "Late family (4, accessible) seated. 15 guests moved (vs 326 moved from scratch)."
+}

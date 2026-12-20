@@ -1,0 +1,90 @@
+﻿No current session found, using default AWS::AccountId
+Mounting SeatingFunction at http://127.0.0.1:3000/events/{eventId}/guests [POST, PUT, OPTIONS]
+Mounting SeatingFunction at http://127.0.0.1:3000/events/{eventId}/solve [POST, OPTIONS]
+Mounting SeatingFunction at http://127.0.0.1:3000/events [POST, OPTIONS]
+Mounting SeatingFunction at http://127.0.0.1:3000/events/{eventId}/tables [PUT, OPTIONS]
+Mounting SeatingFunction at http://127.0.0.1:3000/health [GET, OPTIONS]
+Mounting SeatingFunction at http://127.0.0.1:3000/events/{eventId} [GET, OPTIONS]
+You can now browse to the above endpoints to invoke your functions. You do not need to restart/reload SAM CLI while working on your functions, changes will be reflected instantly/automatically. If you used sam build before running local commands, you will need to re-run sam build for the changes to be picked up. You only need to restart SAM CLI if you update your AWS SAM template
+2026-12-20 17:11:30 [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on http://127.0.0.1:3000
+2026-12-20 17:11:30 [33mPress CTRL+C to quit[0m
+Invoking src.handler.handler (python3.12)
+Local image is up-to-date
+Using local image: public.ecr.aws/lambda/python:3.12-rapid-x86_64.
+
+Mounting C:\Users\KSHITIJ\OneDrive\Desktop\Personal projects\Winter hacks\.aws-sam\build\SeatingFunction as /var/task:ro,delegated, inside runtime container
+SAM_CONTAINER_ID: 7d688497b2db539d7e9f1f28843970868fae8aeaaea89b96cbe6305dc2264afb
+START RequestId: c2276eec-e91a-47a3-af1c-1920af5a0843 Version: $LATEST
+END RequestId: c2276eec-e91a-47a3-af1c-1920af5a0843
+REPORT RequestId: c2276eec-e91a-47a3-af1c-1920af5a0843	Init Duration: 0.06 ms	Duration: 1410.48 ms	Billed Duration: 1411 ms	Memory Size: 512 MB	Max Memory Used: 512 MB	
+
+2026-12-20 17:11:36 127.0.0.1 - - [20/Dec/2026 17:11:36] "GET /health HTTP/1.1" 200 -
+Invoking src.handler.handler (python3.12)
+Using local image: public.ecr.aws/lambda/python:3.12-rapid-x86_64.
+
+Mounting C:\Users\KSHITIJ\OneDrive\Desktop\Personal projects\Winter hacks\.aws-sam\build\SeatingFunction as /var/task:ro,delegated, inside runtime container
+SAM_CONTAINER_ID: 585a018f683f291fe112dcc0f9a2d1992ca740e470fe0afc8277e3910c170f98
+START RequestId: 58b120d0-4a10-4366-9e54-2cee1a2680bc Version: $LATEST
+END RequestId: 58b120d0-4a10-4366-9e54-2cee1a2680bc
+REPORT RequestId: 58b120d0-4a10-4366-9e54-2cee1a2680bc	Init Duration: 0.05 ms	Duration: 1018.14 ms	Billed Duration: 1019 ms	Memory Size: 512 MB	Max Memory Used: 512 MB	
+
+2026-12-20 17:11:42 127.0.0.1 - - [20/Dec/2026 17:11:42] "GET /health HTTP/1.1" 200 -
+Invoking src.handler.handler (python3.12)
+Using local image: public.ecr.aws/lambda/python:3.12-rapid-x86_64.
+
+Mounting C:\Users\KSHITIJ\OneDrive\Desktop\Personal projects\Winter hacks\.aws-sam\build\SeatingFunction as /var/task:ro,delegated, inside runtime container
+SAM_CONTAINER_ID: 0290e558017e7b73cf9c8ceb3f826ad3f56e868fb68db744139700f7181ac238
+START RequestId: 59b233d4-aea7-4073-b735-3d15911af874 Version: $LATEST
+END RequestId: 59b233d4-aea7-4073-b735-3d15911af874
+REPORT RequestId: 59b233d4-aea7-4073-b735-3d15911af874	Init Duration: 0.04 ms	Duration: 1217.85 ms	Billed Duration: 1218 ms	Memory Size: 512 MB	Max Memory Used: 512 MB	
+
+2026-12-20 17:12:05 127.0.0.1 - - [20/Dec/2026 17:12:05] "GET /health HTTP/1.1" 200 -
+2026-12-20 17:12:57 127.0.0.1 - - [20/Dec/2026 17:12:57] "OPTIONS /events HTTP/1.1" 200 -
+Invoking src.handler.handler (python3.12)
+Using local image: public.ecr.aws/lambda/python:3.12-rapid-x86_64.
+
+Mounting C:\Users\KSHITIJ\OneDrive\Desktop\Personal projects\Winter hacks\.aws-sam\build\SeatingFunction as /var/task:ro,delegated, inside runtime container
+SAM_CONTAINER_ID: 3bb7aca3b3b4a73d85f6db3b59c296cd20664e5bd8a0c3c88256a55932efcbd1
+START RequestId: 2be0f074-d929-4db9-b2e9-36a82d9542ea Version: $LATEST
+{"level": "INFO", "msg": "event_created"}
+END RequestId: 2be0f074-d929-4db9-b2e9-36a82d9542ea
+REPORT RequestId: 2be0f074-d929-4db9-b2e9-36a82d9542ea	Init Duration: 0.04 ms	Duration: 1395.95 ms	Billed Duration: 1396 ms	Memory Size: 512 MB	Max Memory Used: 512 MB	
+
+2026-12-20 17:13:01 127.0.0.1 - - [20/Dec/2026 17:13:01] "[35m[1mPOST /events HTTP/1.1[0m" 201 -
+2026-12-20 17:13:01 127.0.0.1 - - [20/Dec/2026 17:13:01] "OPTIONS /events/OhVoO1ZMA0ruaKFvT24f6Q/tables HTTP/1.1" 200 -
+Invoking src.handler.handler (python3.12)
+Using local image: public.ecr.aws/lambda/python:3.12-rapid-x86_64.
+
+Mounting C:\Users\KSHITIJ\OneDrive\Desktop\Personal projects\Winter hacks\.aws-sam\build\SeatingFunction as /var/task:ro,delegated, inside runtime container
+SAM_CONTAINER_ID: 0a3f580be5f007e3d5350414f62c8e670827c7bd451959b3a993f8ba7da11786
+START RequestId: 913690e1-c109-48d1-bbe2-0047f3ded904 Version: $LATEST
+{"level": "INFO", "msg": "tables_updated", "table_count": 42}
+END RequestId: 913690e1-c109-48d1-bbe2-0047f3ded904
+REPORT RequestId: 913690e1-c109-48d1-bbe2-0047f3ded904	Init Duration: 0.08 ms	Duration: 1047.64 ms	Billed Duration: 1048 ms	Memory Size: 512 MB	Max Memory Used: 512 MB	
+
+2026-12-20 17:13:04 127.0.0.1 - - [20/Dec/2026 17:13:04] "PUT /events/OhVoO1ZMA0ruaKFvT24f6Q/tables HTTP/1.1" 200 -
+2026-12-20 17:13:04 127.0.0.1 - - [20/Dec/2026 17:13:04] "OPTIONS /events/OhVoO1ZMA0ruaKFvT24f6Q/guests HTTP/1.1" 200 -
+Invoking src.handler.handler (python3.12)
+Using local image: public.ecr.aws/lambda/python:3.12-rapid-x86_64.
+
+Mounting C:\Users\KSHITIJ\OneDrive\Desktop\Personal projects\Winter hacks\.aws-sam\build\SeatingFunction as /var/task:ro,delegated, inside runtime container
+SAM_CONTAINER_ID: 6a493ab80ffd6d84e96f9a7a40fea9e27a0bb4b6a48bef0e8e2a8eba41c2f54f
+START RequestId: 392011ac-66d1-42d6-ac29-972b5db02d5f Version: $LATEST
+{"level": "INFO", "msg": "guests_updated", "guest_count": 400}
+END RequestId: 392011ac-66d1-42d6-ac29-972b5db02d5f
+REPORT RequestId: 392011ac-66d1-42d6-ac29-972b5db02d5f	Init Duration: 0.05 ms	Duration: 1053.36 ms	Billed Duration: 1054 ms	Memory Size: 512 MB	Max Memory Used: 512 MB	
+
+2026-12-20 17:13:07 127.0.0.1 - - [20/Dec/2026 17:13:07] "PUT /events/OhVoO1ZMA0ruaKFvT24f6Q/guests HTTP/1.1" 200 -
+2026-12-20 17:13:07 127.0.0.1 - - [20/Dec/2026 17:13:07] "OPTIONS /events/OhVoO1ZMA0ruaKFvT24f6Q/solve HTTP/1.1" 200 -
+Invoking src.handler.handler (python3.12)
+Using local image: public.ecr.aws/lambda/python:3.12-rapid-x86_64.
+
+Mounting C:\Users\KSHITIJ\OneDrive\Desktop\Personal projects\Winter hacks\.aws-sam\build\SeatingFunction as /var/task:ro,delegated, inside runtime container
+SAM_CONTAINER_ID: a2e3f2cee644a0b676d6d8149352d2f274095bf570cc03dc7a6fcc440c9ac664
+START RequestId: 9f6d084e-7bfe-4d05-9f4b-1aae2f6282bb Version: $LATEST
+{"level": "INFO", "msg": "solve_completed", "ok": true, "guest_count": 400, "table_count": 42, "move_count": 0, "blocking_rule": null}
+END RequestId: 9f6d084e-7bfe-4d05-9f4b-1aae2f6282bb
+REPORT RequestId: 9f6d084e-7bfe-4d05-9f4b-1aae2f6282bb	Init Duration: 0.08 ms	Duration: 3005.02 ms	Billed Duration: 3006 ms	Memory Size: 512 MB	Max Memory Used: 512 MB	
+
+2026-12-20 17:13:13 127.0.0.1 - - [20/Dec/2026 17:13:13] "POST /events/OhVoO1ZMA0ruaKFvT24f6Q/solve HTTP/1.1" 200 -
