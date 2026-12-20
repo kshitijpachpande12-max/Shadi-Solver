@@ -26,4 +26,4 @@ The scripted capture itself was the timed rehearsal; no separate untimed pass wa
 ## Notes
 - "Runs locally on AWS SAM" / SAM local + Docker only; no cloud deployment.
 - Numbers are taken from this actual run; not rounded up.
-- Git has no remote configured, so the end card states that the repo link is not configured rather than inventing a URL.
+- The end card uses the repo URL supplied by the user: `https://github.com/kshitijpachpande12-max/Shadi-Solver`. Git itself has no configured remote in this workspace.

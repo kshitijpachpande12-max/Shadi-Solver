@@ -31,7 +31,7 @@ Hard rules hold: capacity, access, keep-apart pairs.
 Family colours show who sits together.
 
 9
-00:00:49,500 --> 00:00:53,200
+00:00:50,600 --> 00:00:54,300
 A family of 4 needs accessible seats.
 
 10

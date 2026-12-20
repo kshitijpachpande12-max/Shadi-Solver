@@ -8,7 +8,7 @@ Silent, captioned demo built from a real SAM-local run on 2026-12-20.
 - `raw/sam-terminal.png`: screenshot of the real SAM log for a 400-guest Lambda solve.
 - `remotion/`: Remotion project (1920x1080, 30 fps).
 - `out/final.mp4`: rendered silent video.
-- `out/frames/`: six extracted frames for visual checks.
+- `out/frames/`: six extracted frames plus `index.html`, a contact sheet for checking them.
 
 Render from repository root:
 

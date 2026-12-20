@@ -17,7 +17,7 @@ The real app capture is sped up slightly; a `sped up` badge is visible while it 
 - 0:00:24.500 --> 0:00:28.500 One click sends the plan to Lambda.
 - 0:00:42.000 --> 0:00:46.000 Hard rules hold: capacity, access, keep-apart pairs.
 - 0:00:46.300 --> 0:00:50.300 Family colours show who sits together.
-- 0:00:49.500 --> 0:00:53.200 A family of 4 needs accessible seats.
+- 0:00:50.600 --> 0:00:54.300 A family of 4 needs accessible seats.
 - 0:01:04.300 --> 0:01:08.000 From scratch would move 326 guests.
 - 0:01:08.300 --> 0:01:12.000 Only 15 guests move. Dotted trails show where.
 

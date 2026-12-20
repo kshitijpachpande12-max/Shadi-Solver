@@ -36,7 +36,7 @@ const captions: Caption[] = [
   {start: 24.5, end: 28.5, text: 'One click sends the plan to Lambda.'},
   {start: 42, end: 46, text: 'Hard rules hold: capacity, access, keep-apart pairs.'},
   {start: 46.3, end: 50.3, text: 'Family colours show who sits together.'},
-  {start: 49.5, end: 53.2, text: 'A family of 4 needs accessible seats.'},
+  {start: 50.6, end: 54.3, text: 'A family of 4 needs accessible seats.'},
   {start: 64.3, end: 68, text: 'From scratch would move 326 guests.'},
   {start: 68.3, end: 72, text: 'Only 15 guests move. Dotted trails show where.'},
   {start: 72.3, end: 77, text: 'API Gateway calls Lambda. Lambda uses DynamoDB.'},
@@ -190,7 +190,7 @@ const EndCard: React.FC = () => (
     <FadeIn>
       <div style={{fontFamily: rozha, fontSize: 100, color: GOLD}}>Shaadi Seating Solver</div>
       <div style={{fontFamily: hind, fontSize: 42, marginTop: 24}}>Built for Winter Hacks</div>
-      <div style={{fontFamily: hind, fontSize: 30, marginTop: 18, color: '#D8E8DC'}}>Repo link: not configured in this workspace</div>
+      <div style={{fontFamily: hind, fontSize: 30, marginTop: 18, color: '#D8E8DC'}}>https://github.com/kshitijpachpande12-max/Shadi-Solver</div>
     </FadeIn>
   </AbsoluteFill>
 );
