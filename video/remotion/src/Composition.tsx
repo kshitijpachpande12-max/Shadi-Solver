@@ -135,7 +135,6 @@ const Footage: React.FC = () => (
       objectFit="cover"
       style={{width: '100%', height: '100%'}}
     />
-    <HighlightBox from={26} to={55} x={270} y={188} w={900} h={42} />
     <HighlightBox from={29.3} to={33.3} x={705} y={321} w={72} h={90} label="Family colours" />
     <div style={{position: 'absolute', left: 24, top: 24, background: 'rgba(22,38,31,0.9)', color: IVORY, fontFamily: hind, fontSize: 24, padding: '6px 12px', borderRadius: 4}}>
       Real app capture · sped up
